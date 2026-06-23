@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using piGOOrderTrack.UI.Data;
 using piGOOrderTrack.UI.Models.Entities;
+using piGOOrderTrack.UI.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -28,6 +29,8 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.LogoutPath = "/Account/Logout";
     options.AccessDeniedPath = "/Account/Login";
 });
+
+builder.Services.AddScoped<ICategoryService, CategoryService>();
 
 builder.Services.AddAuthorization(options =>
 {

@@ -1,0 +1,23 @@
+@model piGOOrderTrack.UI.Models.ViewModels.CategoryFormViewModel
+
+@{
+    ViewData["Title"] = "Kategori Düzenle";
+}
+
+<h1 class="h3 mb-3">Kategori Düzenle</h1>
+
+<form asp-action="Edit" method="post" class="col-md-4">
+    <input type="hidden" asp-for="Id" />
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+    <div class="mb-3">
+        <label asp-for="Name" class="form-label"></label>
+        <input asp-for="Name" class="form-control" autofocus />
+        <span asp-validation-for="Name" class="text-danger"></span>
+    </div>
+    <button type="submit" class="btn btn-primary">Kaydet</button>
+    <a asp-action="Index" class="btn btn-link">İptal</a>
+</form>
+
+@section Scripts {
+    @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+}
