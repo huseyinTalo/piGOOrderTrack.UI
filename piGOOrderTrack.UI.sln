@@ -1,0 +1,25 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.13.35723.152 d17.13
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "piGOOrderTrack.UI", "piGOOrderTrack.UI\piGOOrderTrack.UI.csproj", "{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {9ADCC437-C801-421B-B0BA-A7C61327768C}
+	EndGlobalSection
+EndGlobal
