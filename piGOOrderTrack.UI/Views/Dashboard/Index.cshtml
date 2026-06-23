@@ -1,0 +1,261 @@
+@{
+    ViewData["Title"] = "İstatistikler";
+    var categories = (List<piGOOrderTrack.UI.Models.ViewModels.CategoryOptionDto>)ViewBag.Categories;
+}
+
+<h1 class="h3 mb-3">İstatistikler</h1>
+
+<div class="row gy-2 align-items-end mb-4">
+    <div class="col-auto">
+        <label class="form-label">Hazır Aralık</label>
+        <select id="presetSelect" class="form-select">
+            <option value="today">Bugün</option>
+            <option value="week">Bu Hafta</option>
+            <option value="month" selected>Bu Ay</option>
+            <option value="custom">Özel</option>
+        </select>
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Başlangıç</label>
+        <input id="fromInput" type="date" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Bitiş</label>
+        <input id="toInput" type="date" class="form-control" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label">Kategori</label>
+        <select id="categorySelect" class="form-select" multiple style="min-width:200px;">
+            @foreach (var c in categories)
+            {
+                <option value="@c.Id">@c.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-auto">
+        <button id="applyFilterBtn" class="btn btn-primary">Uygula</button>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-6">
+        <div class="card"><div class="card-body">
+            <h2 class="h6">Zaman İçinde Gelir</h2>
+            <canvas id="revenueChart" height="220"></canvas>
+        </div></div>
+    </div>
+    <div class="col-md-6">
+        <div class="card"><div class="card-body">
+            <h2 class="h6">En Çok Satan Ürünler (Adet)</h2>
+            <canvas id="topProductsChart" height="220"></canvas>
+        </div></div>
+    </div>
+    <div class="col-md-6">
+        <div class="card"><div class="card-body">
+            <h2 class="h6">Kategoriye Göre Satış (Gelir)</h2>
+            <canvas id="categoryChart" height="220"></canvas>
+        </div></div>
+    </div>
+    <div class="col-md-6">
+        <div class="card"><div class="card-body">
+            <h2 class="h6">Ödeme Yöntemi Dağılımı</h2>
+            <canvas id="paymentChart" height="220"></canvas>
+        </div></div>
+    </div>
+    <div class="col-md-6">
+        <div class="card"><div class="card-body">
+            <h2 class="h6">İptal İstatistikleri</h2>
+            <p class="mb-2">Toplam iptal edilen tutar: <strong id="cancelledTotal">0,00 ₺</strong></p>
+            <table class="table table-sm">
+                <thead><tr><th>Ürün</th><th>Adet</th><th>Tutar</th></tr></thead>
+                <tbody id="cancelledBody"></tbody>
+            </table>
+        </div></div>
+    </div>
+    <div class="col-md-6">
+        <div class="card"><div class="card-body">
+            <h2 class="h6">Gün × Saat Yoğunluk Haritası</h2>
+            <div id="heatmap" class="heatmap-grid"></div>
+        </div></div>
+    </div>
+</div>
+
+<style>
+.heatmap-grid {
+    display: grid;
+    grid-template-columns: 40px repeat(24, 1fr);
+    gap: 2px;
+    font-size: 0.65rem;
+}
+.heatmap-grid .hm-label {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 4px;
+}
+.heatmap-grid .hm-cell {
+    aspect-ratio: 1;
+    border-radius: 2px;
+    background-color: #e9ecef;
+}
+.heatmap-grid .hm-head {
+    text-align: center;
+}
+</style>
+
+@section Scripts {
+<script src="~/lib/chartjs/chart.umd.min.js"></script>
+<script>
+const dayNames = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+let revenueChart, topProductsChart, categoryChart, paymentChart;
+
+function formatMoney(v) {
+    return Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
+}
+
+function toDateInput(d) {
+    return d.toISOString().slice(0, 10);
+}
+
+function applyPreset(preset) {
+    const today = new Date();
+    let from = new Date(today);
+    let to = new Date(today);
+
+    if (preset === 'week') {
+        const day = (today.getDay() + 6) % 7; // Monday-start
+        from.setDate(today.getDate() - day);
+    } else if (preset === 'month') {
+        from = new Date(today.getFullYear(), today.getMonth(), 1);
+    }
+
+    document.getElementById('fromInput').value = toDateInput(from);
+    document.getElementById('toInput').value = toDateInput(to);
+}
+
+function buildChart(ctx, existing, config) {
+    if (existing) existing.destroy();
+    return new Chart(ctx, config);
+}
+
+function renderHeatmap(cells) {
+    const grid = document.getElementById('heatmap');
+    grid.innerHTML = '';
+
+    grid.appendChild(document.createElement('div'));
+    for (let h = 0; h < 24; h++) {
+        const head = document.createElement('div');
+        head.className = 'hm-head';
+        head.textContent = h;
+        grid.appendChild(head);
+    }
+
+    const map = {};
+    let max = 0;
+    cells.forEach(c => {
+        map[`${c.dayOfWeek}-${c.hour}`] = c.count;
+        if (c.count > max) max = c.count;
+    });
+
+    for (let d = 0; d < 7; d++) {
+        const label = document.createElement('div');
+        label.className = 'hm-label';
+        label.textContent = dayNames[d];
+        grid.appendChild(label);
+
+        for (let h = 0; h < 24; h++) {
+            const count = map[`${d}-${h}`] || 0;
+            const cell = document.createElement('div');
+            cell.className = 'hm-cell';
+            cell.title = `${dayNames[d]} ${h}:00 — ${count} sipariş`;
+            if (max > 0 && count > 0) {
+                const intensity = count / max;
+                cell.style.backgroundColor = `rgba(13, 110, 253, ${0.15 + intensity * 0.75})`;
+            }
+            grid.appendChild(cell);
+        }
+    }
+}
+
+async function loadDashboard() {
+    const from = document.getElementById('fromInput').value;
+    const to = document.getElementById('toInput').value;
+    const categoryIds = Array.from(document.getElementById('categorySelect').selectedOptions).map(o => o.value).join(',');
+
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    if (categoryIds) params.set('categoryIds', categoryIds);
+
+    const data = await getJson(`/Dashboard/Data?${params.toString()}`);
+    if (!data) return;
+
+    if (typeof Chart === 'undefined') {
+        document.getElementById('cancelledTotal').textContent = formatMoney(data.cancellations.totalCancelledAmount);
+        renderCancellations(data);
+        renderHeatmap(data.heatmap);
+        return;
+    }
+
+    revenueChart = buildChart(document.getElementById('revenueChart'), revenueChart, {
+        type: 'line',
+        data: {
+            labels: data.revenueOverTime.map(p => p.label),
+            datasets: [{ label: 'Gelir', data: data.revenueOverTime.map(p => p.amount), borderColor: '#0d6efd', tension: 0.2 }]
+        }
+    });
+
+    topProductsChart = buildChart(document.getElementById('topProductsChart'), topProductsChart, {
+        type: 'bar',
+        data: {
+            labels: data.topProductsByQuantity.map(p => p.productName),
+            datasets: [{ label: 'Adet', data: data.topProductsByQuantity.map(p => p.quantity), backgroundColor: '#198754' }]
+        }
+    });
+
+    categoryChart = buildChart(document.getElementById('categoryChart'), categoryChart, {
+        type: 'pie',
+        data: {
+            labels: data.salesByCategory.map(c => c.categoryName),
+            datasets: [{ data: data.salesByCategory.map(c => c.revenue) }]
+        }
+    });
+
+    paymentChart = buildChart(document.getElementById('paymentChart'), paymentChart, {
+        type: 'doughnut',
+        data: {
+            labels: data.paymentMethodDistribution.map(p => p.paymentMethodName),
+            datasets: [{ data: data.paymentMethodDistribution.map(p => p.amount) }]
+        }
+    });
+
+    document.getElementById('cancelledTotal').textContent = formatMoney(data.cancellations.totalCancelledAmount);
+    renderCancellations(data);
+    renderHeatmap(data.heatmap);
+}
+
+function renderCancellations(data) {
+    const body = document.getElementById('cancelledBody');
+    body.innerHTML = '';
+    data.cancellations.products.forEach(p => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${p.productName}</td><td>${p.quantity}</td><td>${formatMoney(p.revenue)}</td>`;
+        body.appendChild(tr);
+    });
+}
+
+document.getElementById('presetSelect').addEventListener('change', (e) => {
+    if (e.target.value !== 'custom') {
+        applyPreset(e.target.value);
+        loadDashboard();
+    }
+});
+
+document.getElementById('applyFilterBtn').addEventListener('click', loadDashboard);
+
+(function init() {
+    applyPreset('month');
+    loadDashboard();
+})();
+</script>
+}
