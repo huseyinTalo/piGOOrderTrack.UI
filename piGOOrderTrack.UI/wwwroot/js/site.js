@@ -1,4 +1,32 @@
-﻿// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
-// for details on configuring this project to bundle and minify static web assets.
+function getAntiforgeryToken() {
+    const input = document.querySelector('#antiforgeryForm input[name="__RequestVerificationToken"]');
+    return input ? input.value : '';
+}
 
-// Write your JavaScript code.
+async function postJson(url, body) {
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': getAntiforgeryToken()
+        },
+        body: JSON.stringify(body ?? {})
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+        const error = (data && data.error) || 'İşlem başarısız oldu.';
+        throw new Error(error);
+    }
+
+    return data;
+}
+
+async function getJson(url) {
+    const response = await fetch(url);
+    if (!response.ok) {
+        return null;
+    }
+    return response.json();
+}

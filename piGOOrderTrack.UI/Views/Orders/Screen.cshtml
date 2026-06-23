@@ -1,0 +1,293 @@
+@{
+    ViewData["Title"] = "Sipariş Ekranı - " + ViewBag.TableName;
+    int tableId = ViewBag.TableId;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Masa: @ViewBag.TableName</h1>
+    <a asp-action="Board" class="btn btn-link">Masalara Dön</a>
+</div>
+
+<div id="noOrderPanel" style="display:none;">
+    <p>Bu masada açık sipariş yok.</p>
+    <div class="row gy-2 col-md-6">
+        <div class="col-12">
+            <label class="form-label">Sipariş Adı (opsiyonel)</label>
+            <input id="newOrderName" class="form-control" />
+        </div>
+        <div class="col-12">
+            <button id="openOrderBtn" class="btn btn-primary">Sipariş Aç</button>
+        </div>
+    </div>
+</div>
+
+<div id="orderPanel" style="display:none;">
+    <div class="row">
+        <div class="col-md-7">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <input id="orderNameInput" class="form-control" placeholder="Sipariş adı" style="max-width:260px;" />
+                <button id="saveNameBtn" class="btn btn-sm btn-outline-secondary">Adı Kaydet</button>
+            </div>
+
+            <ul class="nav nav-tabs" id="categoryTabs"></ul>
+            <div id="productGroups" class="border border-top-0 p-2 mb-3" style="max-height:340px; overflow-y:auto;"></div>
+
+            <h2 class="h6">Sipariş Kalemleri</h2>
+            <table class="table table-sm">
+                <thead>
+                    <tr><th>Ürün</th><th>Adet</th><th>Fiyat</th><th>Toplam</th><th>Durum</th><th></th></tr>
+                </thead>
+                <tbody id="itemsBody"></tbody>
+            </table>
+        </div>
+
+        <div class="col-md-5">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <dl class="row mb-0">
+                        <dt class="col-6">Toplam</dt><dd class="col-6 text-end" id="totalAmount">0,00 ₺</dd>
+                        <dt class="col-6">Ödenen</dt><dd class="col-6 text-end" id="paidAmount">0,00 ₺</dd>
+                        <dt class="col-6">Kalan</dt><dd class="col-6 text-end" id="remainingAmount">0,00 ₺</dd>
+                    </dl>
+                </div>
+            </div>
+
+            <h2 class="h6">Ödemeler</h2>
+            <table class="table table-sm">
+                <thead><tr><th>Yöntem</th><th>Tutar</th><th></th></tr></thead>
+                <tbody id="paymentsBody"></tbody>
+            </table>
+            <div class="row gy-2 align-items-end mb-3">
+                <div class="col-5">
+                    <label class="form-label">Yöntem</label>
+                    <select id="paymentMethodSelect" class="form-select"></select>
+                </div>
+                <div class="col-4">
+                    <label class="form-label">Tutar</label>
+                    <input id="paymentAmount" type="number" step="0.01" min="0.01" class="form-control" />
+                </div>
+                <div class="col-3">
+                    <button id="addPaymentBtn" class="btn btn-primary w-100">Ekle</button>
+                </div>
+            </div>
+
+            <h2 class="h6">Transfer</h2>
+            <div class="row gy-2 align-items-end mb-3">
+                <div class="col-8">
+                    <select id="targetTableSelect" class="form-select"></select>
+                </div>
+                <div class="col-4">
+                    <button id="transferBtn" class="btn btn-outline-secondary w-100">Transfer Et</button>
+                </div>
+            </div>
+
+            <button id="closeOrderBtn" class="btn btn-success w-100" disabled>Siparişi Kapat</button>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+const tableId = @tableId;
+let currentOrder = null;
+let productGroupsData = [];
+
+function formatMoney(v) {
+    return Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
+}
+
+async function loadOrder() {
+    currentOrder = await getJson(`/Orders/GetActiveOrder?tableId=${tableId}`);
+    renderOrder();
+}
+
+function renderOrder() {
+    const noOrderPanel = document.getElementById('noOrderPanel');
+    const orderPanel = document.getElementById('orderPanel');
+
+    if (!currentOrder) {
+        noOrderPanel.style.display = '';
+        orderPanel.style.display = 'none';
+        return;
+    }
+
+    noOrderPanel.style.display = 'none';
+    orderPanel.style.display = '';
+
+    document.getElementById('orderNameInput').value = currentOrder.name || '';
+    document.getElementById('totalAmount').textContent = formatMoney(currentOrder.totalAmount);
+    document.getElementById('paidAmount').textContent = formatMoney(currentOrder.paidAmount);
+    document.getElementById('remainingAmount').textContent = formatMoney(currentOrder.remainingAmount);
+
+    const itemsBody = document.getElementById('itemsBody');
+    itemsBody.innerHTML = '';
+    currentOrder.items.forEach(item => {
+        const tr = document.createElement('tr');
+        const isActive = item.status === 0;
+        tr.innerHTML = `
+            <td>${item.productName}</td>
+            <td>${item.quantity}</td>
+            <td>${formatMoney(item.unitPriceAtSale)}</td>
+            <td>${formatMoney(item.lineTotal)}</td>
+            <td>${isActive ? 'Aktif' : 'İptal'}</td>
+            <td>${isActive ? `<button class="btn btn-sm btn-outline-danger" data-cancel-item="${item.id}">İptal</button>` : ''}</td>
+        `;
+        itemsBody.appendChild(tr);
+    });
+
+    const paymentsBody = document.getElementById('paymentsBody');
+    paymentsBody.innerHTML = '';
+    currentOrder.payments.forEach(p => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${p.paymentMethodName}</td>
+            <td>${formatMoney(p.amount)}</td>
+            <td><button class="btn btn-sm btn-outline-danger" data-remove-payment="${p.id}">Sil</button></td>
+        `;
+        paymentsBody.appendChild(tr);
+    });
+
+    document.getElementById('closeOrderBtn').disabled = Number(currentOrder.remainingAmount) !== 0;
+}
+
+async function loadProductPicker() {
+    productGroupsData = await getJson('/Orders/ProductPicker') || [];
+    const tabs = document.getElementById('categoryTabs');
+    const groupsContainer = document.getElementById('productGroups');
+    tabs.innerHTML = '';
+    groupsContainer.innerHTML = '';
+
+    productGroupsData.forEach((group, idx) => {
+        const tab = document.createElement('li');
+        tab.className = 'nav-item';
+        tab.innerHTML = `<button class="nav-link ${idx === 0 ? 'active' : ''}" data-group="${idx}">${group.groupName}</button>`;
+        tabs.appendChild(tab);
+
+        const pane = document.createElement('div');
+        pane.className = 'product-pane';
+        pane.dataset.group = idx;
+        pane.style.display = idx === 0 ? '' : 'none';
+
+        group.products.forEach(p => {
+            const row = document.createElement('div');
+            row.className = 'd-flex justify-content-between align-items-center border-bottom py-1';
+            const stockNote = p.trackStock ? `<small class="text-muted">Stok: ${p.stockQuantity}</small>` : '';
+            row.innerHTML = `
+                <div>${p.name} — ${formatMoney(p.price)} ${stockNote}</div>
+                <div class="d-flex gap-1">
+                    <input type="number" min="1" value="1" class="form-control form-control-sm" style="width:70px;" data-qty-for="${p.id}" />
+                    <button class="btn btn-sm btn-primary" data-add-product="${p.id}">Ekle</button>
+                </div>
+            `;
+            pane.appendChild(row);
+        });
+
+        groupsContainer.appendChild(pane);
+    });
+
+    tabs.querySelectorAll('button[data-group]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            tabs.querySelectorAll('button[data-group]').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            groupsContainer.querySelectorAll('.product-pane').forEach(p => {
+                p.style.display = p.dataset.group === btn.dataset.group ? '' : 'none';
+            });
+        });
+    });
+}
+
+async function loadPaymentMethods() {
+    const methods = await getJson('/Orders/PaymentMethods') || [];
+    const select = document.getElementById('paymentMethodSelect');
+    select.innerHTML = methods.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+}
+
+async function loadTargetTables() {
+    const tables = await getJson(`/Orders/AvailableTables?excludeTableId=${tableId}`) || [];
+    const select = document.getElementById('targetTableSelect');
+    select.innerHTML = tables.map(t => `<option value="${t.id}">${t.regionName} - ${t.name}</option>`).join('');
+}
+
+function showError(err) {
+    alert(err.message || 'İşlem başarısız oldu.');
+}
+
+document.getElementById('openOrderBtn').addEventListener('click', async () => {
+    try {
+        const name = document.getElementById('newOrderName').value;
+        currentOrder = await postJson('/Orders/Open', { tableId, name });
+        renderOrder();
+    } catch (e) { showError(e); }
+});
+
+document.getElementById('saveNameBtn').addEventListener('click', async () => {
+    try {
+        const name = document.getElementById('orderNameInput').value;
+        currentOrder = await postJson('/Orders/SetName', { orderId: currentOrder.id, name });
+        renderOrder();
+    } catch (e) { showError(e); }
+});
+
+document.getElementById('productGroups').addEventListener('click', async (e) => {
+    const productId = e.target.getAttribute('data-add-product');
+    if (!productId) return;
+    try {
+        const qtyInput = document.querySelector(`input[data-qty-for="${productId}"]`);
+        const quantity = parseInt(qtyInput.value, 10) || 1;
+        currentOrder = await postJson('/Orders/AddItem', { orderId: currentOrder.id, productId: Number(productId), quantity });
+        renderOrder();
+        await loadProductPicker();
+    } catch (e) { showError(e); }
+});
+
+document.getElementById('itemsBody').addEventListener('click', async (e) => {
+    const itemId = e.target.getAttribute('data-cancel-item');
+    if (!itemId) return;
+    if (!confirm('Bu kalemi iptal etmek istediğinize emin misiniz?')) return;
+    try {
+        currentOrder = await postJson('/Orders/CancelItem', { orderItemId: Number(itemId) });
+        renderOrder();
+    } catch (e) { showError(e); }
+});
+
+document.getElementById('addPaymentBtn').addEventListener('click', async () => {
+    try {
+        const paymentMethodId = Number(document.getElementById('paymentMethodSelect').value);
+        const amount = Number(document.getElementById('paymentAmount').value);
+        currentOrder = await postJson('/Orders/AddPayment', { orderId: currentOrder.id, paymentMethodId, amount });
+        document.getElementById('paymentAmount').value = '';
+        renderOrder();
+    } catch (e) { showError(e); }
+});
+
+document.getElementById('paymentsBody').addEventListener('click', async (e) => {
+    const paymentId = e.target.getAttribute('data-remove-payment');
+    if (!paymentId) return;
+    try {
+        currentOrder = await postJson('/Orders/RemovePayment', { paymentId: Number(paymentId) });
+        renderOrder();
+    } catch (e) { showError(e); }
+});
+
+document.getElementById('transferBtn').addEventListener('click', async () => {
+    try {
+        const targetTableId = Number(document.getElementById('targetTableSelect').value);
+        if (!confirm('Siparişi bu masaya transfer etmek istediğinize emin misiniz?')) return;
+        await postJson('/Orders/Transfer', { orderId: currentOrder.id, targetTableId });
+        window.location.href = '/Orders/Board';
+    } catch (e) { showError(e); }
+});
+
+document.getElementById('closeOrderBtn').addEventListener('click', async () => {
+    try {
+        if (!confirm('Siparişi kapatmak istediğinize emin misiniz?')) return;
+        await postJson('/Orders/Close', { orderId: currentOrder.id });
+        window.location.href = '/Orders/Board';
+    } catch (e) { showError(e); }
+});
+
+(async function init() {
+    await Promise.all([loadOrder(), loadProductPicker(), loadPaymentMethods(), loadTargetTables()]);
+})();
+</script>
+}
