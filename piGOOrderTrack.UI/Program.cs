@@ -33,6 +33,8 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IStockService, StockService>();
+builder.Services.AddScoped<IRegionService, RegionService>();
+builder.Services.AddScoped<ITableService, TableService>();
 
 builder.Services.AddAuthorization(options =>
 {

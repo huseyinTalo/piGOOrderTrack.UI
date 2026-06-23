@@ -1,0 +1,22 @@
+@model piGOOrderTrack.UI.Models.ViewModels.RegionFormViewModel
+
+@{
+    ViewData["Title"] = "Yeni Bölge";
+}
+
+<h1 class="h3 mb-3">Yeni Bölge</h1>
+
+<form asp-action="Create" method="post" class="col-md-4">
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+    <div class="mb-3">
+        <label asp-for="Name" class="form-label"></label>
+        <input asp-for="Name" class="form-control" autofocus />
+        <span asp-validation-for="Name" class="text-danger"></span>
+    </div>
+    <button type="submit" class="btn btn-primary">Kaydet</button>
+    <a asp-action="Index" class="btn btn-link">İptal</a>
+</form>
+
+@section Scripts {
+    @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+}
