@@ -78,4 +78,13 @@ public class CategoryService : ICategoryService
         await _db.SaveChangesAsync();
         return true;
     }
+
+    public async Task<List<CategoryOptionViewModel>> GetActiveOptionsAsync()
+    {
+        return await _db.Categories
+            .AsNoTracking()
+            .OrderBy(c => c.Name)
+            .Select(c => new CategoryOptionViewModel { Id = c.Id, Name = c.Name })
+            .ToListAsync();
+    }
 }

@@ -1,0 +1,63 @@
+@model piGOOrderTrack.UI.Models.ViewModels.ProductFormViewModel
+@using Microsoft.AspNetCore.Mvc.Rendering
+
+@{
+    ViewData["Title"] = "Ürün Düzenle";
+}
+
+<h1 class="h3 mb-3">Ürün Düzenle</h1>
+
+<form asp-action="Edit" method="post" class="col-md-5">
+    <input type="hidden" asp-for="Id" />
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+    <div class="mb-3">
+        <label asp-for="Name" class="form-label"></label>
+        <input asp-for="Name" class="form-control" autofocus />
+        <span asp-validation-for="Name" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Price" class="form-label"></label>
+        <input asp-for="Price" class="form-control" type="number" step="0.01" min="0.01" />
+        <span asp-validation-for="Price" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="CategoryId" class="form-label"></label>
+        <select asp-for="CategoryId" class="form-select"
+                asp-items="@(new SelectList(Model.CategoryOptions, nameof(piGOOrderTrack.UI.Models.ViewModels.CategoryOptionViewModel.Id), nameof(piGOOrderTrack.UI.Models.ViewModels.CategoryOptionViewModel.Name)))">
+        </select>
+        <span asp-validation-for="CategoryId" class="text-danger"></span>
+    </div>
+    <div class="form-check form-switch mb-3">
+        <input asp-for="TrackStock" class="form-check-input" id="trackStockToggle" />
+        <label asp-for="TrackStock" class="form-check-label"></label>
+    </div>
+    @if (!Model.TrackStock)
+    {
+        <div class="mb-3" id="initialStockGroup" style="display:none;">
+            <label asp-for="InitialStockQuantity" class="form-label">Başlangıç Stoğu (stok takibi açılırsa)</label>
+            <input asp-for="InitialStockQuantity" class="form-control" type="number" min="0" />
+            <span asp-validation-for="InitialStockQuantity" class="text-danger"></span>
+        </div>
+    }
+    else
+    {
+        <p class="text-muted">Mevcut stok: <strong>@Model.InitialStockQuantity</strong> — stok miktarını değiştirmek için ürün detay sayfasını kullanın.</p>
+    }
+    <button type="submit" class="btn btn-primary">Kaydet</button>
+    <a asp-action="Index" class="btn btn-link">İptal</a>
+</form>
+
+@section Scripts {
+    @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+    <script>
+        const trackToggle = document.getElementById('trackStockToggle');
+        const stockGroup = document.getElementById('initialStockGroup');
+        if (stockGroup) {
+            function syncStockGroup() {
+                stockGroup.style.display = trackToggle.checked ? '' : 'none';
+            }
+            trackToggle.addEventListener('change', syncStockGroup);
+            syncStockGroup();
+        }
+    </script>
+}

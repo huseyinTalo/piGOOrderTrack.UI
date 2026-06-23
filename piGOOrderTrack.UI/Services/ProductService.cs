@@ -1,0 +1,172 @@
+using Microsoft.EntityFrameworkCore;
+using piGOOrderTrack.UI.Data;
+using piGOOrderTrack.UI.Models.Entities;
+using piGOOrderTrack.UI.Models.ViewModels;
+
+namespace piGOOrderTrack.UI.Services;
+
+public class ProductService : IProductService
+{
+    private readonly ApplicationDbContext _db;
+    private readonly IStockService _stockService;
+
+    public ProductService(ApplicationDbContext db, IStockService stockService)
+    {
+        _db = db;
+        _stockService = stockService;
+    }
+
+    public async Task<List<ProductListItemViewModel>> GetAllAsync()
+    {
+        return await _db.Products
+            .AsNoTracking()
+            .OrderBy(p => p.Name)
+            .Select(p => new ProductListItemViewModel
+            {
+                Id = p.Id,
+                Name = p.Name,
+                Price = p.Price,
+                CategoryName = p.Category.Name,
+                TrackStock = p.TrackStock,
+                StockQuantity = p.StockQuantity
+            })
+            .ToListAsync();
+    }
+
+    public async Task<ProductFormViewModel?> GetForEditAsync(int id)
+    {
+        var model = await _db.Products
+            .AsNoTracking()
+            .Where(p => p.Id == id)
+            .Select(p => new ProductFormViewModel
+            {
+                Id = p.Id,
+                Name = p.Name,
+                Price = p.Price,
+                CategoryId = p.CategoryId,
+                TrackStock = p.TrackStock,
+                InitialStockQuantity = p.StockQuantity
+            })
+            .FirstOrDefaultAsync();
+
+        if (model is not null)
+        {
+            model.CategoryOptions = await GetCategoryOptionsAsync();
+        }
+
+        return model;
+    }
+
+    public async Task<ProductDetailsViewModel?> GetDetailsAsync(int id)
+    {
+        var model = await _db.Products
+            .AsNoTracking()
+            .Where(p => p.Id == id)
+            .Select(p => new ProductDetailsViewModel
+            {
+                Id = p.Id,
+                Name = p.Name,
+                Price = p.Price,
+                CategoryName = p.Category.Name,
+                TrackStock = p.TrackStock,
+                StockQuantity = p.StockQuantity
+            })
+            .FirstOrDefaultAsync();
+
+        if (model is null)
+        {
+            return null;
+        }
+
+        if (model.TrackStock)
+        {
+            model.StockMovements = await _db.StockMovements
+                .AsNoTracking()
+                .Where(m => m.ProductId == id)
+                .OrderByDescending(m => m.CreatedAt)
+                .Select(m => new StockMovementViewModel
+                {
+                    CreatedAt = m.CreatedAt,
+                    Reason = m.Reason,
+                    ChangeQuantity = m.ChangeQuantity,
+                    ResultingStock = m.ResultingStock,
+                    Note = m.Note
+                })
+                .ToListAsync();
+        }
+
+        return model;
+    }
+
+    public async Task<List<CategoryOptionViewModel>> GetCategoryOptionsAsync()
+    {
+        return await _db.Categories
+            .AsNoTracking()
+            .OrderBy(c => c.Name)
+            .Select(c => new CategoryOptionViewModel { Id = c.Id, Name = c.Name })
+            .ToListAsync();
+    }
+
+    public async Task CreateAsync(ProductFormViewModel model)
+    {
+        var now = DateTime.UtcNow;
+        var product = new Product
+        {
+            Name = model.Name.Trim(),
+            Price = model.Price,
+            CategoryId = model.CategoryId,
+            TrackStock = model.TrackStock,
+            StockQuantity = 0,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        _db.Products.Add(product);
+        await _db.SaveChangesAsync();
+
+        if (model.TrackStock)
+        {
+            await _stockService.SetInitialStockAsync(product.Id, model.InitialStockQuantity ?? 0);
+        }
+    }
+
+    public async Task<bool> UpdateAsync(ProductFormViewModel model)
+    {
+        var product = await _db.Products.FirstOrDefaultAsync(p => p.Id == model.Id);
+        if (product is null)
+        {
+            return false;
+        }
+
+        var wasTracking = product.TrackStock;
+
+        product.Name = model.Name.Trim();
+        product.Price = model.Price;
+        product.CategoryId = model.CategoryId;
+        product.TrackStock = model.TrackStock;
+        product.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+
+        if (!wasTracking && model.TrackStock)
+        {
+            await _stockService.SetInitialStockAsync(product.Id, model.InitialStockQuantity ?? 0);
+        }
+
+        return true;
+    }
+
+    public async Task<bool> SoftDeleteAsync(int id)
+    {
+        var product = await _db.Products.FirstOrDefaultAsync(p => p.Id == id);
+        if (product is null)
+        {
+            return false;
+        }
+
+        product.IsDeleted = true;
+        product.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+}

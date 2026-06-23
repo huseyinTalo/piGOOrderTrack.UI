@@ -9,4 +9,5 @@ public interface ICategoryService
     Task CreateAsync(CategoryFormViewModel model);
     Task<bool> UpdateAsync(CategoryFormViewModel model);
     Task<bool> SoftDeleteAsync(int id);
+    Task<List<CategoryOptionViewModel>> GetActiveOptionsAsync();
 }

@@ -1,0 +1,71 @@
+@model piGOOrderTrack.UI.Models.ViewModels.ProductDetailsViewModel
+@{
+    ViewData["Title"] = Model.Name;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">@Model.Name</h1>
+    <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Düzenle</a>
+</div>
+
+<dl class="row">
+    <dt class="col-sm-2">Kategori</dt>
+    <dd class="col-sm-10">@Model.CategoryName</dd>
+    <dt class="col-sm-2">Fiyat</dt>
+    <dd class="col-sm-10">@Model.Price.ToString("N2") ₺</dd>
+</dl>
+
+@if (Model.TrackStock)
+{
+    <hr />
+    <h2 class="h5">Stok Takibi</h2>
+    <p>Mevcut stok: <strong>@Model.StockQuantity</strong></p>
+
+    <form asp-action="AdjustStock" method="post" class="row gy-2 gx-2 align-items-end mb-4">
+        <input type="hidden" name="ProductId" value="@Model.Id" />
+        <div class="col-auto">
+            <label class="form-label">Değişim Miktarı (+/-)</label>
+            <input name="Delta" class="form-control" type="number" required />
+        </div>
+        <div class="col-auto">
+            <label class="form-label">Not</label>
+            <input name="Note" class="form-control" />
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary">Stoğu Güncelle</button>
+        </div>
+    </form>
+
+    <h3 class="h6">Hareket Geçmişi</h3>
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th>Tarih</th>
+                <th>Tür</th>
+                <th>Değişim</th>
+                <th>Sonuç Stok</th>
+                <th>Not</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var movement in Model.StockMovements)
+            {
+                <tr>
+                    <td>@movement.CreatedAt.ToString("g")</td>
+                    <td>@movement.Reason</td>
+                    <td>@(movement.ChangeQuantity >= 0 ? "+" : "")@movement.ChangeQuantity</td>
+                    <td>@movement.ResultingStock</td>
+                    <td>@movement.Note</td>
+                </tr>
+            }
+            @if (Model.StockMovements.Count == 0)
+            {
+                <tr>
+                    <td colspan="5" class="text-center text-muted">Hareket kaydı yok.</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<a asp-action="Index" class="btn btn-link">Listeye Dön</a>
