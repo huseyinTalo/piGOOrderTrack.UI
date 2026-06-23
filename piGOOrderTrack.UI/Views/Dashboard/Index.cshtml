@@ -66,16 +66,20 @@
         <div class="card"><div class="card-body">
             <h2 class="h6">İptal İstatistikleri</h2>
             <p class="mb-2">Toplam iptal edilen tutar: <strong id="cancelledTotal">0,00 ₺</strong></p>
-            <table class="table table-sm">
-                <thead><tr><th>Ürün</th><th>Adet</th><th>Tutar</th></tr></thead>
-                <tbody id="cancelledBody"></tbody>
-            </table>
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead><tr><th>Ürün</th><th>Adet</th><th>Tutar</th></tr></thead>
+                    <tbody id="cancelledBody"></tbody>
+                </table>
+            </div>
         </div></div>
     </div>
     <div class="col-md-6">
         <div class="card"><div class="card-body">
             <h2 class="h6">Gün × Saat Yoğunluk Haritası</h2>
-            <div id="heatmap" class="heatmap-grid"></div>
+            <div style="overflow-x:auto;">
+                <div id="heatmap" class="heatmap-grid"></div>
+            </div>
         </div></div>
     </div>
 </div>
@@ -83,9 +87,10 @@
 <style>
 .heatmap-grid {
     display: grid;
-    grid-template-columns: 40px repeat(24, 1fr);
+    grid-template-columns: 40px repeat(24, 24px);
     gap: 2px;
     font-size: 0.65rem;
+    min-width: 640px;
 }
 .heatmap-grid .hm-label {
     display: flex;

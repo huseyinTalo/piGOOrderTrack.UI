@@ -33,12 +33,14 @@
             <div id="productGroups" class="border border-top-0 p-2 mb-3" style="max-height:340px; overflow-y:auto;"></div>
 
             <h2 class="h6">Sipariş Kalemleri</h2>
-            <table class="table table-sm">
-                <thead>
-                    <tr><th>Ürün</th><th>Adet</th><th>Fiyat</th><th>Toplam</th><th>Durum</th><th></th></tr>
-                </thead>
-                <tbody id="itemsBody"></tbody>
-            </table>
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr><th>Ürün</th><th>Adet</th><th>Fiyat</th><th>Toplam</th><th>Durum</th><th></th></tr>
+                    </thead>
+                    <tbody id="itemsBody"></tbody>
+                </table>
+            </div>
         </div>
 
         <div class="col-md-5">
@@ -53,10 +55,12 @@
             </div>
 
             <h2 class="h6">Ödemeler</h2>
-            <table class="table table-sm">
-                <thead><tr><th>Yöntem</th><th>Tutar</th><th></th></tr></thead>
-                <tbody id="paymentsBody"></tbody>
-            </table>
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead><tr><th>Yöntem</th><th>Tutar</th><th></th></tr></thead>
+                    <tbody id="paymentsBody"></tbody>
+                </table>
+            </div>
             <div class="row gy-2 align-items-end mb-3">
                 <div class="col-5">
                     <label class="form-label">Yöntem</label>
