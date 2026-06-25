@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using piGOOrderTrack.UI.Data;
 using piGOOrderTrack.UI.Models.Entities;
 using piGOOrderTrack.UI.Models.ViewModels;
@@ -102,16 +102,33 @@ public class StatisticsService : IStatisticsService
             .OrderByDescending(c => c.Revenue)
             .ToListAsync();
 
-        var heatmap = await activeItemsQuery
-            .GroupBy(i => new { Day = (int)i.CreatedAt.DayOfWeek, i.CreatedAt.Hour })
+        var raw = await activeItemsQuery
+    .GroupBy(i => new { i.CreatedAt.Year, i.CreatedAt.Month, i.CreatedAt.Day, i.CreatedAt.Hour })
+    .Select(g => new
+    {
+        g.Key.Year,
+        g.Key.Month,
+        g.Key.Day,
+        g.Key.Hour,
+        Count = g.Count(),
+        Revenue = g.Sum(i => i.Quantity * i.UnitPriceAtSale)
+    })
+    .ToListAsync();
+
+        var heatmap = raw
+            .GroupBy(x => new
+            {
+                Day = new DateTime(x.Year, x.Month, x.Day).DayOfWeek,  // enum olarak, bellekte sorunsuz
+                x.Hour
+            })
             .Select(g => new HeatmapCellDto
             {
-                DayOfWeek = g.Key.Day,
+                DayOfWeek = (int)g.Key.Day,   // DTO alanı DayOfWeek tipinde olabilir
                 Hour = g.Key.Hour,
-                Count = g.Count(),
-                Revenue = g.Sum(i => i.Quantity * i.UnitPriceAtSale)
+                Count = g.Sum(x => x.Count),
+                Revenue = g.Sum(x => x.Revenue)
             })
-            .ToListAsync();
+            .ToList();
 
         var cancelledTotal = await cancelledItemsQuery
             .SumAsync(i => (decimal?)(i.Quantity * i.UnitPriceAtSale)) ?? 0m;

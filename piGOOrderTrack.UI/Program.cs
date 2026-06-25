@@ -15,7 +15,7 @@ System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = defaultCulture;
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 
-builder.Services.Configure<Microsoft.AspNetCore.Localization.RequestLocalizationOptions>(options =>
+builder.Services.Configure<Microsoft.AspNetCore.Builder.RequestLocalizationOptions>(options =>
 {
     options.DefaultRequestCulture = new Microsoft.AspNetCore.Localization.RequestCulture(defaultCulture);
     options.SupportedCultures = new[] { defaultCulture };
@@ -80,6 +80,7 @@ if (!app.Environment.IsDevelopment())
 
 app.UseRequestLocalization();
 app.UseHttpsRedirection();
+app.UseStaticFiles();
 app.UseRouting();
 
 app.UseAuthentication();

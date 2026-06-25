@@ -1,0 +1,3 @@
+﻿<Project>
+  <Import Project="..\buildMultiTargeting\piGOOrderTrack.UI.props" />
+</Project>
