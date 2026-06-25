@@ -1,0 +1,324 @@
+@{
+    ViewData["Title"] = "Plan Düzenle";
+    var regionOptions = (List<piGOOrderTrack.UI.Models.ViewModels.RegionOptionViewModel>)ViewBag.Regions;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h1 class="h3 mb-0">Plan Düzenleyici</h1>
+    <div class="d-flex gap-2 flex-wrap">
+        <a asp-controller="FloorPlan" asp-action="Live" class="btn btn-outline-secondary">Canlı Görünüm</a>
+        <button id="saveBtn" class="btn btn-success">Kaydet</button>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-auto">
+        <label class="form-label">Snap</label>
+        <select id="snapSelect" class="form-select form-select-sm">
+            <option value="10">10 px</option>
+            <option value="20" selected>20 px</option>
+            <option value="40">40 px</option>
+        </select>
+    </div>
+    <div class="col-auto d-flex align-items-end">
+        <div class="card p-2">
+            <strong>Yeni Masa Ekle</strong>
+            <div class="d-flex gap-2 mt-1 flex-wrap">
+                <input id="newTableName" class="form-control form-control-sm" style="width:140px;" placeholder="Masa adı" />
+                <select id="newTableRegion" class="form-select form-select-sm" style="width:150px;">
+                    @foreach (var r in regionOptions)
+                    {
+                        <option value="@r.Id">@r.Name</option>
+                    }
+                </select>
+                <select id="newTableShape" class="form-select form-select-sm" style="width:120px;">
+                    <option value="0">Dikdörtgen</option>
+                    <option value="1">Daire</option>
+                </select>
+                <input id="newTableSeats" class="form-control form-control-sm" style="width:80px;" type="number" min="1" placeholder="Koltuk" />
+                <button id="addTableBtn" class="btn btn-sm btn-primary">Ekle</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="planWrapper" style="overflow:auto; border:1px solid #dee2e6; border-radius:4px; background:#f8f9fa;">
+    <div id="planContainer" style="position:relative; width:1200px; height:800px; background-image:radial-gradient(circle, #adb5bd 1px, transparent 1px); background-size:20px 20px;">
+    </div>
+</div>
+
+<div id="editPanel" class="card mt-3" style="display:none; max-width:400px;">
+    <div class="card-body">
+        <h6 class="card-title">Masa Özellikleri</h6>
+        <input type="hidden" id="editTableId" />
+        <div class="mb-2">
+            <label class="form-label form-label-sm">Ad</label>
+            <input id="editName" class="form-control form-control-sm" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label form-label-sm">Bölge</label>
+            <select id="editRegion" class="form-select form-select-sm">
+                @foreach (var r in regionOptions)
+                {
+                    <option value="@r.Id">@r.Name</option>
+                }
+            </select>
+        </div>
+        <div class="mb-2">
+            <label class="form-label form-label-sm">Şekil</label>
+            <select id="editShape" class="form-select form-select-sm">
+                <option value="0">Dikdörtgen</option>
+                <option value="1">Daire</option>
+            </select>
+        </div>
+        <div class="mb-3">
+            <label class="form-label form-label-sm">Koltuk Sayısı</label>
+            <input id="editSeats" type="number" min="1" class="form-control form-control-sm" />
+        </div>
+        <div class="d-flex gap-2">
+            <button id="applyEditBtn" class="btn btn-sm btn-primary">Uygula</button>
+            <button id="deleteTableBtn" class="btn btn-sm btn-outline-danger">Masayı Sil</button>
+            <button id="closeEditBtn" class="btn btn-sm btn-outline-secondary ms-auto">Kapat</button>
+        </div>
+    </div>
+</div>
+
+<style>
+.plan-table {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    border: 2px solid #6c757d;
+    background: #e9ecef;
+    box-sizing: border-box;
+    text-align: center;
+}
+.plan-table.selected {
+    outline: 3px solid #0d6efd;
+    outline-offset: 2px;
+}
+.plan-table .resize-handle {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 14px;
+    height: 14px;
+    background: #6c757d;
+    cursor: se-resize;
+    border-radius: 2px 0 4px 0;
+}
+</style>
+
+@section Scripts {
+<script src="~/lib/interactjs/interact.min.js"></script>
+<script>
+const PLAN_WIDTH = 1200;
+const PLAN_HEIGHT = 800;
+const container = document.getElementById('planContainer');
+
+let tables = [];     // current state: {id, name, regionId, posX, posY, width, height, rotation, shape, seats}
+let selectedId = null;
+
+function snapSize() {
+    return parseInt(document.getElementById('snapSelect').value, 10) || 20;
+}
+
+function snap(v, grid) {
+    return Math.round(v / grid) * grid;
+}
+
+function tableColor(shape) {
+    return shape === 1 ? '#cfe2ff' : '#e9ecef';
+}
+
+function renderTable(t) {
+    let el = document.getElementById(`table-${t.id}`);
+    if (!el) {
+        el = document.createElement('div');
+        el.id = `table-${t.id}`;
+        el.className = 'plan-table';
+        el.dataset.id = t.id;
+        el.innerHTML = `<span class="label"></span><div class="resize-handle"></div>`;
+        container.appendChild(el);
+        attachInteract(el);
+        el.addEventListener('click', (e) => {
+            if (e.target.classList.contains('resize-handle')) return;
+            selectTable(t.id);
+        });
+    }
+
+    const isCircle = t.shape === 1;
+    el.style.left = t.posX + 'px';
+    el.style.top = t.posY + 'px';
+    el.style.width = t.width + 'px';
+    el.style.height = t.height + 'px';
+    el.style.borderRadius = isCircle ? '50%' : '6px';
+    el.style.background = tableColor(t.shape);
+    el.querySelector('.label').textContent = t.name + (t.seats ? ` (${t.seats})` : '');
+    el.querySelector('.resize-handle').style.display = isCircle ? 'none' : '';
+    el.dataset.x = t.posX;
+    el.dataset.y = t.posY;
+    el.classList.toggle('selected', t.id === selectedId);
+}
+
+function attachInteract(el) {
+    if (typeof interact === 'undefined') return;
+
+    interact(el)
+        .draggable({
+            listeners: {
+                move(event) {
+                    const grid = snapSize();
+                    const x = snap((parseFloat(event.target.dataset.x) || 0) + event.dx, grid);
+                    const y = snap((parseFloat(event.target.dataset.y) || 0) + event.dy, grid);
+                    const t = tables.find(t => t.id === Number(event.target.dataset.id));
+                    if (!t) return;
+                    t.posX = Math.max(0, Math.min(PLAN_WIDTH - t.width, x));
+                    t.posY = Math.max(0, Math.min(PLAN_HEIGHT - t.height, y));
+                    event.target.dataset.x = t.posX;
+                    event.target.dataset.y = t.posY;
+                    renderTable(t);
+                }
+            }
+        })
+        .resizable({
+            edges: { right: true, bottom: true, bottomRight: '.resize-handle' },
+            listeners: {
+                move(event) {
+                    const grid = snapSize();
+                    const t = tables.find(t => t.id === Number(event.target.dataset.id));
+                    if (!t) return;
+                    t.width = Math.max(40, snap(event.rect.width, grid));
+                    t.height = Math.max(40, snap(event.rect.height, grid));
+                    renderTable(t);
+                }
+            },
+            modifiers: [
+                interact.modifiers.restrictSize({ min: { width: 40, height: 40 } })
+            ]
+        });
+}
+
+function selectTable(id) {
+    selectedId = id;
+    tables.forEach(t => {
+        const el = document.getElementById(`table-${t.id}`);
+        if (el) el.classList.toggle('selected', t.id === id);
+    });
+
+    const t = tables.find(t => t.id === id);
+    if (!t) return;
+
+    document.getElementById('editPanel').style.display = '';
+    document.getElementById('editTableId').value = t.id;
+    document.getElementById('editName').value = t.name;
+    document.getElementById('editRegion').value = t.regionId;
+    document.getElementById('editShape').value = t.shape;
+    document.getElementById('editSeats').value = t.seats ?? '';
+}
+
+async function loadPlan() {
+    const data = await getJson('/FloorPlan/Data');
+    if (!data) return;
+
+    tables = data.tables;
+    container.innerHTML = '';
+    tables.forEach(renderTable);
+}
+
+document.getElementById('addTableBtn').addEventListener('click', async () => {
+    const name = document.getElementById('newTableName').value.trim();
+    const regionId = parseInt(document.getElementById('newTableRegion').value, 10);
+    const shape = parseInt(document.getElementById('newTableShape').value, 10);
+    const seats = parseInt(document.getElementById('newTableSeats').value, 10) || null;
+
+    if (!name) {
+        alert('Masa adı zorunludur.');
+        return;
+    }
+
+    const posX = 20;
+    const posY = 20;
+
+    try {
+        const t = await postJson('/FloorPlan/CreateTable', { name, regionId, posX, posY, width: 80, height: 80, shape, seats });
+        tables.push(t);
+        renderTable(t);
+        document.getElementById('newTableName').value = '';
+    } catch (e) {
+        alert(e.message || 'Masa eklenemedi.');
+    }
+});
+
+document.getElementById('applyEditBtn').addEventListener('click', () => {
+    const id = parseInt(document.getElementById('editTableId').value, 10);
+    const t = tables.find(t => t.id === id);
+    if (!t) return;
+
+    t.name = document.getElementById('editName').value.trim() || t.name;
+    t.regionId = parseInt(document.getElementById('editRegion').value, 10);
+    t.shape = parseInt(document.getElementById('editShape').value, 10);
+    t.seats = parseInt(document.getElementById('editSeats').value, 10) || null;
+    renderTable(t);
+});
+
+document.getElementById('deleteTableBtn').addEventListener('click', async () => {
+    const id = parseInt(document.getElementById('editTableId').value, 10);
+    if (!confirm('Bu masayı silmek istediğinize emin misiniz?')) return;
+    try {
+        await postJson('/FloorPlan/DeleteTable', { tableId: id });
+        tables = tables.filter(t => t.id !== id);
+        const el = document.getElementById(`table-${id}`);
+        if (el) el.remove();
+        document.getElementById('editPanel').style.display = 'none';
+        selectedId = null;
+    } catch (e) {
+        alert(e.message || 'Silinemedi.');
+    }
+});
+
+document.getElementById('closeEditBtn').addEventListener('click', () => {
+    document.getElementById('editPanel').style.display = 'none';
+    selectedId = null;
+    tables.forEach(t => {
+        const el = document.getElementById(`table-${t.id}`);
+        if (el) el.classList.remove('selected');
+    });
+});
+
+document.getElementById('saveBtn').addEventListener('click', async () => {
+    const payload = tables.map(t => ({
+        tableId: t.id,
+        posX: t.posX,
+        posY: t.posY,
+        width: t.width,
+        height: t.height,
+        rotation: t.rotation || 0,
+        regionId: t.regionId,
+        shape: t.shape,
+        seats: t.seats
+    }));
+
+    try {
+        await postJson('/FloorPlan/SaveLayout', payload);
+        alert('Plan kaydedildi.');
+    } catch (e) {
+        alert(e.message || 'Kaydedilemedi.');
+    }
+});
+
+document.getElementById('snapSelect').addEventListener('change', () => {
+    const grid = snapSize();
+    const gridPx = grid + 'px';
+    container.style.backgroundSize = `${gridPx} ${gridPx}`;
+});
+
+loadPlan();
+</script>
+}

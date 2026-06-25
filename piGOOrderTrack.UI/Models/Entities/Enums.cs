@@ -20,3 +20,9 @@ public enum OrderItemStatus
     Active = 0,
     Cancelled = 1
 }
+
+public enum TableShape
+{
+    Rectangle = 0,
+    Circle = 1
+}

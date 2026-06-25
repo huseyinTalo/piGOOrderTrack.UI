@@ -67,6 +67,14 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany(r => r.Tables)
                 .HasForeignKey(e => e.RegionId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // Floor-plan geometry columns with defaults matching the entity defaults
+            entity.Property(e => e.PosX).HasDefaultValue(0.0);
+            entity.Property(e => e.PosY).HasDefaultValue(0.0);
+            entity.Property(e => e.Width).HasDefaultValue(80.0);
+            entity.Property(e => e.Height).HasDefaultValue(80.0);
+            entity.Property(e => e.Rotation).HasDefaultValue(0.0);
+            entity.Property(e => e.Shape).HasDefaultValue(TableShape.Rectangle);
         });
 
         builder.Entity<PaymentMethod>(entity =>

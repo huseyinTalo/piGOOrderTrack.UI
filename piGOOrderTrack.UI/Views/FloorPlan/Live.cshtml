@@ -1,0 +1,98 @@
+@{
+    ViewData["Title"] = "Masa Planı";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Masa Planı</h1>
+    <div class="d-flex gap-2 align-items-center">
+        <span class="badge bg-success">Boş</span>
+        <span class="badge bg-danger">Dolu</span>
+        <a asp-controller="FloorPlan" asp-action="Index" class="btn btn-sm btn-outline-secondary ms-2">Plan Düzenle</a>
+    </div>
+</div>
+
+<div id="planOuter" style="overflow:auto;">
+    <div id="planScaleWrapper" style="transform-origin: top left; display:inline-block;">
+        <div id="planContainer" style="position:relative; width:1200px; height:800px; background-image:radial-gradient(circle, #dee2e6 1px, transparent 1px); background-size:20px 20px;">
+        </div>
+    </div>
+</div>
+
+<style>
+.live-table {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    border: 2px solid;
+    box-sizing: border-box;
+    text-align: center;
+    transition: opacity .15s;
+}
+.live-table:hover { opacity: 0.85; }
+.live-table.free {
+    background: #d1e7dd;
+    border-color: #198754;
+    color: #0a3622;
+}
+.live-table.occupied {
+    background: #f8d7da;
+    border-color: #dc3545;
+    color: #58151c;
+}
+.live-table .region-label {
+    font-size: 0.6rem;
+    opacity: 0.7;
+}
+</style>
+
+@section Scripts {
+<script>
+const container = document.getElementById('planContainer');
+
+function renderTable(t) {
+    const el = document.createElement('div');
+    el.className = `live-table ${t.isOccupied ? 'occupied' : 'free'}`;
+    const isCircle = t.shape === 1;
+    el.style.left = t.posX + 'px';
+    el.style.top = t.posY + 'px';
+    el.style.width = t.width + 'px';
+    el.style.height = t.height + 'px';
+    el.style.borderRadius = isCircle ? '50%' : '6px';
+    el.innerHTML = `
+        <span>${t.name}${t.seats ? ` (${t.seats})` : ''}</span>
+        <span class="region-label">${t.regionName}</span>
+        ${t.isOccupied ? '<span style="font-size:.65rem;">Dolu</span>' : ''}
+    `;
+    el.addEventListener('click', () => {
+        window.location.href = `/Orders/Screen?tableId=${t.id}`;
+    });
+    container.appendChild(el);
+}
+
+function scaleToFit() {
+    const outer = document.getElementById('planOuter');
+    const wrapper = document.getElementById('planScaleWrapper');
+    const availW = outer.clientWidth || window.innerWidth;
+    const scale = Math.min(1, availW / 1200);
+    wrapper.style.transform = `scale(${scale})`;
+    wrapper.style.height = Math.round(800 * scale) + 'px';
+}
+
+async function loadPlan() {
+    const data = await getJson('/FloorPlan/Data');
+    if (!data) return;
+    container.innerHTML = '';
+    data.tables.forEach(renderTable);
+}
+
+scaleToFit();
+window.addEventListener('resize', scaleToFit);
+loadPlan();
+</script>
+}

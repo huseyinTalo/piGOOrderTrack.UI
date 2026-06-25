@@ -53,6 +53,7 @@ builder.Services.AddScoped<ITableService, TableService>();
 builder.Services.AddScoped<IPaymentMethodService, PaymentMethodService>();
 builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IFloorPlanService, FloorPlanService>();
 
 builder.Services.AddAntiforgery(options =>
 {
@@ -94,6 +95,7 @@ app.MapControllerRoute(
 using (var scope = app.Services.CreateScope())
 {
     await DbInitializer.SeedAdminUserAsync(scope.ServiceProvider, app.Configuration);
+    await DbInitializer.AutoLayoutTablesAsync(scope.ServiceProvider);
 }
 
 app.Run();
