@@ -1,0 +1,181 @@
+@{
+    ViewData["Title"] = "Sipariş Ekranı";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Masa Planı</h1>
+    <div class="d-flex gap-2 align-items-center">
+        <span class="badge bg-success">Boş</span>
+        <span class="badge bg-danger">Dolu</span>
+        <a asp-controller="FloorPlan" asp-action="Index" class="btn btn-sm btn-outline-secondary ms-2">Plan Düzenle</a>
+    </div>
+</div>
+
+<div id="regionsLiveArea"></div>
+
+<style>
+.live-region-wrap {
+    overflow: auto;
+    margin-bottom: 0;
+}
+.live-region-scale {
+    transform-origin: top left;
+    display: inline-block;
+}
+.live-plan-container {
+    position: relative;
+    background-image: radial-gradient(circle, #dee2e6 1px, transparent 1px);
+    background-size: 20px 20px;
+}
+.live-table {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    border: 2px solid;
+    box-sizing: border-box;
+    text-align: center;
+    transition: opacity .15s;
+}
+.live-table:hover { opacity: 0.85; }
+.live-table.free  { background: #d1e7dd; border-color: #198754; color: #0a3622; }
+.live-table.occupied { background: #f8d7da; border-color: #dc3545; color: #58151c; }
+.seat-dot-live {
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    background: rgba(0,0,0,0.3);
+    border: 1.5px solid rgba(255,255,255,0.6);
+    border-radius: 50%;
+    pointer-events: none;
+}
+</style>
+
+@section Scripts {
+<script>
+function seatDots(el, t) {
+    el.querySelectorAll('.seat-dot-live').forEach(d => d.remove());
+    const n = t.seats;
+    if (!n || n <= 0) return;
+    const dotSize = 9;
+    const half = dotSize / 2;
+    const w = t.width;
+    const h = t.height;
+    const isCircle = t.shape === 1;
+
+    for (let i = 0; i < n; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'seat-dot-live';
+        let dx, dy;
+        if (isCircle) {
+            const angle = (i / n) * 2 * Math.PI - Math.PI / 2;
+            const rx = w / 2 - half - 2;
+            const ry = h / 2 - half - 2;
+            dx = w / 2 + rx * Math.cos(angle) - half;
+            dy = h / 2 + ry * Math.sin(angle) - half;
+        } else {
+            const perim = 2 * (w + h);
+            const dist = (i / n) * perim;
+            if (dist < w) {
+                dx = dist - half; dy = -half;
+            } else if (dist < w + h) {
+                dx = w - half; dy = dist - w - half;
+            } else if (dist < 2 * w + h) {
+                dx = (2 * w + h - dist) - half; dy = h - half;
+            } else {
+                dx = -half; dy = (2 * w + 2 * h - dist) - half;
+            }
+        }
+        dot.style.left = Math.round(dx) + 'px';
+        dot.style.top = Math.round(dy) + 'px';
+        el.appendChild(dot);
+    }
+}
+
+function renderRegion(region, tables) {
+    const area = document.getElementById('regionsLiveArea');
+    let card = document.getElementById(`live-region-card-${region.id}`);
+    if (!card) {
+        card = document.createElement('div');
+        card.id = `live-region-card-${region.id}`;
+        card.className = 'card mb-3';
+        card.innerHTML = `
+            <div class="card-header py-1"><strong>${region.name}</strong></div>
+            <div class="live-region-wrap card-body p-1">
+                <div class="live-region-scale" id="live-scale-${region.id}">
+                    <div class="live-plan-container" id="live-cont-${region.id}"
+                         style="width:${region.gridWidth}px; height:${region.gridHeight}px;">
+                    </div>
+                </div>
+            </div>
+        `;
+        area.appendChild(card);
+    }
+
+    const cont = document.getElementById(`live-cont-${region.id}`);
+    const scale = document.getElementById(`live-scale-${region.id}`);
+    const wrap = cont.closest('.live-region-wrap');
+    const availW = wrap.clientWidth || window.innerWidth - 32;
+    const s = Math.min(1, availW / region.gridWidth);
+    scale.style.transform = `scale(${s})`;
+    scale.style.height = Math.round(region.gridHeight * s) + 'px';
+
+    cont.innerHTML = '';
+    tables.forEach(t => {
+        const el = document.createElement('div');
+        el.className = `live-table ${t.isOccupied ? 'occupied' : 'free'}`;
+        const isCircle = t.shape === 1;
+        el.style.left = t.posX + 'px';
+        el.style.top = t.posY + 'px';
+        el.style.width = t.width + 'px';
+        el.style.height = t.height + 'px';
+        el.style.borderRadius = isCircle ? '50%' : '6px';
+        el.innerHTML = `
+            <span>${t.name}</span>
+            ${t.isOccupied ? '<span style="font-size:.65rem;">Dolu</span>' : ''}
+        `;
+        seatDots(el, t);
+        el.addEventListener('click', () => {
+            window.location.href = `/Orders/Screen?tableId=${t.id}`;
+        });
+        cont.appendChild(el);
+    });
+}
+
+function scaleAllRegions(data) {
+    data.regions.forEach(region => {
+        const scale = document.getElementById(`live-scale-${region.id}`);
+        if (!scale) return;
+        const wrap = scale.closest('.live-region-wrap');
+        const availW = wrap.clientWidth || window.innerWidth - 32;
+        const s = Math.min(1, availW / region.gridWidth);
+        scale.style.transform = `scale(${s})`;
+        scale.style.height = Math.round(region.gridHeight * s) + 'px';
+    });
+}
+
+let planData = null;
+
+async function loadPlan() {
+    const data = await getJson('/FloorPlan/Data');
+    if (!data) return;
+    planData = data;
+    document.getElementById('regionsLiveArea').innerHTML = '';
+    data.regions.forEach(region => {
+        const regionTables = data.tables.filter(t => t.regionId === region.id);
+        renderRegion(region, regionTables);
+    });
+}
+
+window.addEventListener('resize', () => {
+    if (planData) scaleAllRegions(planData);
+});
+
+loadPlan();
+</script>
+}

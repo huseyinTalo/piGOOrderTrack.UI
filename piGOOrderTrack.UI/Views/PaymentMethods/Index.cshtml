@@ -1,0 +1,40 @@
+@model List<piGOOrderTrack.UI.Models.ViewModels.PaymentMethodViewModel>
+
+@{
+    ViewData["Title"] = "Ödeme Yöntemleri";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Ödeme Yöntemleri</h1>
+    <a asp-action="Create" class="btn btn-primary">Yeni Ödeme Yöntemi</a>
+</div>
+
+<table class="table table-striped align-middle">
+    <thead>
+        <tr>
+            <th>Ad</th>
+            <th class="text-end">İşlemler</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var paymentMethod in Model)
+        {
+            <tr>
+                <td>@paymentMethod.Name</td>
+                <td class="text-end">
+                    <a asp-action="Edit" asp-route-id="@paymentMethod.Id" class="btn btn-sm btn-outline-secondary">Düzenle</a>
+                    <form asp-action="Delete" asp-route-id="@paymentMethod.Id" method="post" class="d-inline"
+                          onsubmit="return confirm('Bu ödeme yöntemini silmek istediğinize emin misiniz?');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Sil</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        @if (Model.Count == 0)
+        {
+            <tr>
+                <td colspan="2" class="text-center text-muted">Henüz ödeme yöntemi eklenmemiş.</td>
+            </tr>
+        }
+    </tbody>
+</table>

@@ -1,0 +1,229 @@
+using Microsoft.EntityFrameworkCore;
+using piGOOrderTrack.UI.Data;
+using piGOOrderTrack.UI.Models.Entities;
+using piGOOrderTrack.UI.Models.ViewModels;
+
+namespace piGOOrderTrack.UI.Services;
+
+public class FloorPlanService : IFloorPlanService
+{
+    private readonly ApplicationDbContext _db;
+
+    private const double DefaultTableSize = 80;
+    private const double DefaultRegionWidth = 600;
+    private const double DefaultRegionHeight = 400;
+
+    public FloorPlanService(ApplicationDbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task<FloorPlanDataDto> GetPlanAsync()
+    {
+        var regions = await _db.Regions
+            .AsNoTracking()
+            .OrderBy(r => r.Name)
+            .Select(r => new FloorPlanRegionDto
+            {
+                Id = r.Id,
+                Name = r.Name,
+                GridWidth = r.GridWidth,
+                GridHeight = r.GridHeight
+            })
+            .ToListAsync();
+
+        var tables = await _db.Tables
+            .AsNoTracking()
+            .OrderBy(t => t.Region.Name).ThenBy(t => t.Name)
+            .Select(t => new FloorPlanTableDto
+            {
+                Id = t.Id,
+                Name = t.Name,
+                RegionId = t.RegionId,
+                RegionName = t.Region.Name,
+                PosX = t.PosX,
+                PosY = t.PosY,
+                Width = t.Width,
+                Height = t.Height,
+                Rotation = t.Rotation,
+                Shape = t.Shape,
+                Seats = t.Seats
+            })
+            .ToListAsync();
+
+        var occupancyMap = await _db.Orders
+            .AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Open)
+            .Select(o => new { o.TableId, o.Id })
+            .ToDictionaryAsync(o => o.TableId, o => o.Id);
+
+        foreach (var t in tables)
+        {
+            if (occupancyMap.TryGetValue(t.Id, out var orderId))
+            {
+                t.IsOccupied = true;
+                t.OpenOrderId = orderId;
+            }
+        }
+
+        return new FloorPlanDataDto { Regions = regions, Tables = tables };
+    }
+
+    public async Task SaveLayoutAsync(List<SaveLayoutItemDto> items)
+    {
+        var ids = items.Select(i => i.TableId).ToList();
+        var tables = await _db.Tables.Where(t => ids.Contains(t.Id)).ToListAsync();
+
+        // Load region sizes for bounds clamping
+        var regionIds = items.Where(i => i.RegionId.HasValue).Select(i => i.RegionId!.Value)
+            .Concat(tables.Select(t => t.RegionId))
+            .Distinct().ToList();
+        var regionSizes = await _db.Regions
+            .IgnoreQueryFilters()
+            .Where(r => regionIds.Contains(r.Id))
+            .Select(r => new { r.Id, r.GridWidth, r.GridHeight })
+            .ToDictionaryAsync(r => r.Id);
+
+        foreach (var item in items)
+        {
+            var table = tables.FirstOrDefault(t => t.Id == item.TableId);
+            if (table is null) continue;
+
+            if (item.RegionId.HasValue)
+                table.RegionId = item.RegionId.Value;
+
+            var gw = regionSizes.TryGetValue(table.RegionId, out var rs) ? rs.GridWidth : DefaultRegionWidth;
+            var gh = rs is not null ? rs.GridHeight : DefaultRegionHeight;
+
+            table.PosX = Clamp(item.PosX, 0, Math.Max(0, gw - item.Width));
+            table.PosY = Clamp(item.PosY, 0, Math.Max(0, gh - item.Height));
+            table.Width = Clamp(item.Width, 40, gw);
+            table.Height = Clamp(item.Height, 40, gh);
+            table.Rotation = item.Rotation;
+            table.Shape = item.Shape;
+            table.Seats = item.Seats;
+            table.UpdatedAt = DateTime.UtcNow;
+        }
+
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task<FloorPlanTableDto> CreateTableOnPlanAsync(CreateTableOnPlanDto dto)
+    {
+        var now = DateTime.UtcNow;
+        var table = new Table
+        {
+            Name = dto.Name.Trim(),
+            RegionId = dto.RegionId,
+            PosX = dto.PosX,
+            PosY = dto.PosY,
+            Width = dto.Width > 0 ? dto.Width : DefaultTableSize,
+            Height = dto.Height > 0 ? dto.Height : DefaultTableSize,
+            Shape = dto.Shape,
+            Seats = dto.Seats,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        _db.Tables.Add(table);
+        await _db.SaveChangesAsync();
+
+        var region = await _db.Regions.AsNoTracking()
+            .Where(r => r.Id == dto.RegionId)
+            .Select(r => new { r.Name })
+            .FirstOrDefaultAsync();
+
+        return new FloorPlanTableDto
+        {
+            Id = table.Id,
+            Name = table.Name,
+            RegionId = table.RegionId,
+            RegionName = region?.Name ?? string.Empty,
+            PosX = table.PosX,
+            PosY = table.PosY,
+            Width = table.Width,
+            Height = table.Height,
+            Rotation = table.Rotation,
+            Shape = table.Shape,
+            Seats = table.Seats
+        };
+    }
+
+    public async Task<bool> DeleteTableAsync(int tableId)
+    {
+        var table = await _db.Tables.FirstOrDefaultAsync(t => t.Id == tableId);
+        if (table is null) return false;
+
+        table.IsDeleted = true;
+        table.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    // ─── Region management ────────────────────────────────────────────────────
+
+    public async Task<FloorPlanRegionDto> CreateRegionAsync(CreateRegionDto dto)
+    {
+        var now = DateTime.UtcNow;
+        var region = new Region
+        {
+            Name = dto.Name.Trim(),
+            GridWidth = dto.GridWidth > 0 ? dto.GridWidth : DefaultRegionWidth,
+            GridHeight = dto.GridHeight > 0 ? dto.GridHeight : DefaultRegionHeight,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        _db.Regions.Add(region);
+        await _db.SaveChangesAsync();
+
+        return new FloorPlanRegionDto
+        {
+            Id = region.Id,
+            Name = region.Name,
+            GridWidth = region.GridWidth,
+            GridHeight = region.GridHeight
+        };
+    }
+
+    public async Task<bool> RenameRegionAsync(int regionId, string name)
+    {
+        var region = await _db.Regions.FirstOrDefaultAsync(r => r.Id == regionId);
+        if (region is null) return false;
+
+        region.Name = name.Trim();
+        region.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> ResizeRegionAsync(int regionId, double gridWidth, double gridHeight)
+    {
+        var region = await _db.Regions.FirstOrDefaultAsync(r => r.Id == regionId);
+        if (region is null) return false;
+
+        region.GridWidth = Math.Max(200, gridWidth);
+        region.GridHeight = Math.Max(150, gridHeight);
+        region.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> DeleteRegionAsync(int regionId)
+    {
+        var hasActiveTables = await _db.Tables.AnyAsync(t => t.RegionId == regionId);
+        if (hasActiveTables)
+            return false; // service signals caller: delete tables first
+
+        var region = await _db.Regions.FirstOrDefaultAsync(r => r.Id == regionId);
+        if (region is null) return false;
+
+        region.IsDeleted = true;
+        region.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    private static double Clamp(double value, double min, double max)
+        => Math.Max(min, Math.Min(max, value));
+}

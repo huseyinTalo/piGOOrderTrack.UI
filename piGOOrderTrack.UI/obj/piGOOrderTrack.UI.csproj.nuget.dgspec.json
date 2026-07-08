@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj": {}
+    "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj": {}
   },
   "projects": {
-    "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj": {
+    "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj",
+        "projectUniqueName": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj",
         "projectName": "piGOOrderTrack.UI",
-        "projectPath": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj",
+        "projectPath": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj",
         "packagesPath": "C:\\Users\\79153\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\obj\\",
+        "outputPath": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
@@ -50,6 +50,36 @@
       "frameworks": {
         "net9.0": {
           "targetAlias": "net9.0",
+          "dependencies": {
+            "Mapster": {
+              "target": "Package",
+              "version": "[7.4.0, )"
+            },
+            "Mapster.DependencyInjection": {
+              "target": "Package",
+              "version": "[1.0.1, )"
+            },
+            "Microsoft.AspNetCore.Identity.EntityFrameworkCore": {
+              "target": "Package",
+              "version": "[9.0.0, )"
+            },
+            "Microsoft.EntityFrameworkCore.Design": {
+              "include": "Runtime, Build, Native, ContentFiles, Analyzers, BuildTransitive",
+              "suppressParent": "All",
+              "target": "Package",
+              "version": "[9.0.0, )"
+            },
+            "Microsoft.EntityFrameworkCore.SqlServer": {
+              "target": "Package",
+              "version": "[9.0.0, )"
+            },
+            "Microsoft.EntityFrameworkCore.Tools": {
+              "include": "Runtime, Build, Native, ContentFiles, Analyzers, BuildTransitive",
+              "suppressParent": "All",
+              "target": "Package",
+              "version": "[9.0.0, )"
+            }
+          },
           "imports": [
             "net461",
             "net462",
