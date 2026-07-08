@@ -9,11 +9,9 @@ public class FloorPlanService : IFloorPlanService
 {
     private readonly ApplicationDbContext _db;
 
-    // Logical plan dimensions
-    private const double PlanWidth = 1200;
-    private const double PlanHeight = 800;
     private const double DefaultTableSize = 80;
-    private const double GridSpacing = 100; // spacing between auto-laid-out tables
+    private const double DefaultRegionWidth = 600;
+    private const double DefaultRegionHeight = 400;
 
     public FloorPlanService(ApplicationDbContext db)
     {
@@ -25,7 +23,13 @@ public class FloorPlanService : IFloorPlanService
         var regions = await _db.Regions
             .AsNoTracking()
             .OrderBy(r => r.Name)
-            .Select(r => new FloorPlanRegionDto { Id = r.Id, Name = r.Name })
+            .Select(r => new FloorPlanRegionDto
+            {
+                Id = r.Id,
+                Name = r.Name,
+                GridWidth = r.GridWidth,
+                GridHeight = r.GridHeight
+            })
             .ToListAsync();
 
         var tables = await _db.Tables
@@ -47,14 +51,11 @@ public class FloorPlanService : IFloorPlanService
             })
             .ToListAsync();
 
-        // Derive live occupancy from open orders
-        var occupiedTableIds = await _db.Orders
+        var occupancyMap = await _db.Orders
             .AsNoTracking()
             .Where(o => o.Status == OrderStatus.Open)
             .Select(o => new { o.TableId, o.Id })
-            .ToListAsync();
-
-        var occupancyMap = occupiedTableIds.ToDictionary(o => o.TableId, o => o.Id);
+            .ToDictionaryAsync(o => o.TableId, o => o.Id);
 
         foreach (var t in tables)
         {
@@ -71,31 +72,36 @@ public class FloorPlanService : IFloorPlanService
     public async Task SaveLayoutAsync(List<SaveLayoutItemDto> items)
     {
         var ids = items.Select(i => i.TableId).ToList();
-        var tables = await _db.Tables
-            .Where(t => ids.Contains(t.Id))
-            .ToListAsync();
+        var tables = await _db.Tables.Where(t => ids.Contains(t.Id)).ToListAsync();
+
+        // Load region sizes for bounds clamping
+        var regionIds = items.Where(i => i.RegionId.HasValue).Select(i => i.RegionId!.Value)
+            .Concat(tables.Select(t => t.RegionId))
+            .Distinct().ToList();
+        var regionSizes = await _db.Regions
+            .IgnoreQueryFilters()
+            .Where(r => regionIds.Contains(r.Id))
+            .Select(r => new { r.Id, r.GridWidth, r.GridHeight })
+            .ToDictionaryAsync(r => r.Id);
 
         foreach (var item in items)
         {
             var table = tables.FirstOrDefault(t => t.Id == item.TableId);
-            if (table is null)
-            {
-                continue;
-            }
+            if (table is null) continue;
 
-            table.PosX = Clamp(item.PosX, 0, PlanWidth - 10);
-            table.PosY = Clamp(item.PosY, 0, PlanHeight - 10);
-            table.Width = Math.Max(40, item.Width);
-            table.Height = Math.Max(40, item.Height);
+            if (item.RegionId.HasValue)
+                table.RegionId = item.RegionId.Value;
+
+            var gw = regionSizes.TryGetValue(table.RegionId, out var rs) ? rs.GridWidth : DefaultRegionWidth;
+            var gh = rs is not null ? rs.GridHeight : DefaultRegionHeight;
+
+            table.PosX = Clamp(item.PosX, 0, Math.Max(0, gw - item.Width));
+            table.PosY = Clamp(item.PosY, 0, Math.Max(0, gh - item.Height));
+            table.Width = Clamp(item.Width, 40, gw);
+            table.Height = Clamp(item.Height, 40, gh);
             table.Rotation = item.Rotation;
             table.Shape = item.Shape;
             table.Seats = item.Seats;
-
-            if (item.RegionId.HasValue)
-            {
-                table.RegionId = item.RegionId.Value;
-            }
-
             table.UpdatedAt = DateTime.UtcNow;
         }
 
@@ -122,18 +128,17 @@ public class FloorPlanService : IFloorPlanService
         _db.Tables.Add(table);
         await _db.SaveChangesAsync();
 
-        var regionName = await _db.Regions
-            .AsNoTracking()
+        var region = await _db.Regions.AsNoTracking()
             .Where(r => r.Id == dto.RegionId)
-            .Select(r => r.Name)
-            .FirstOrDefaultAsync() ?? string.Empty;
+            .Select(r => new { r.Name })
+            .FirstOrDefaultAsync();
 
         return new FloorPlanTableDto
         {
             Id = table.Id,
             Name = table.Name,
             RegionId = table.RegionId,
-            RegionName = regionName,
+            RegionName = region?.Name ?? string.Empty,
             PosX = table.PosX,
             PosY = table.PosY,
             Width = table.Width,
@@ -147,10 +152,7 @@ public class FloorPlanService : IFloorPlanService
     public async Task<bool> DeleteTableAsync(int tableId)
     {
         var table = await _db.Tables.FirstOrDefaultAsync(t => t.Id == tableId);
-        if (table is null)
-        {
-            return false;
-        }
+        if (table is null) return false;
 
         table.IsDeleted = true;
         table.UpdatedAt = DateTime.UtcNow;
@@ -158,26 +160,68 @@ public class FloorPlanService : IFloorPlanService
         return true;
     }
 
-    // Called once by a migration-seeding step or on first plan load to
-    // auto-arrange pre-existing tables that all sit at (0,0).
-    public static void AutoLayout(IEnumerable<Table> tables)
+    // ─── Region management ────────────────────────────────────────────────────
+
+    public async Task<FloorPlanRegionDto> CreateRegionAsync(CreateRegionDto dto)
     {
-        const int cols = 10;
-        int idx = 0;
-        foreach (var t in tables)
+        var now = DateTime.UtcNow;
+        var region = new Region
         {
-            if (t.PosX == 0 && t.PosY == 0 && idx > 0)
-            {
-                t.PosX = (idx % cols) * GridSpacing + 20;
-                t.PosY = (idx / cols) * GridSpacing + 20;
-            }
-            else if (idx == 0)
-            {
-                t.PosX = 20;
-                t.PosY = 20;
-            }
-            idx++;
-        }
+            Name = dto.Name.Trim(),
+            GridWidth = dto.GridWidth > 0 ? dto.GridWidth : DefaultRegionWidth,
+            GridHeight = dto.GridHeight > 0 ? dto.GridHeight : DefaultRegionHeight,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        _db.Regions.Add(region);
+        await _db.SaveChangesAsync();
+
+        return new FloorPlanRegionDto
+        {
+            Id = region.Id,
+            Name = region.Name,
+            GridWidth = region.GridWidth,
+            GridHeight = region.GridHeight
+        };
+    }
+
+    public async Task<bool> RenameRegionAsync(int regionId, string name)
+    {
+        var region = await _db.Regions.FirstOrDefaultAsync(r => r.Id == regionId);
+        if (region is null) return false;
+
+        region.Name = name.Trim();
+        region.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> ResizeRegionAsync(int regionId, double gridWidth, double gridHeight)
+    {
+        var region = await _db.Regions.FirstOrDefaultAsync(r => r.Id == regionId);
+        if (region is null) return false;
+
+        region.GridWidth = Math.Max(200, gridWidth);
+        region.GridHeight = Math.Max(150, gridHeight);
+        region.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<bool> DeleteRegionAsync(int regionId)
+    {
+        var hasActiveTables = await _db.Tables.AnyAsync(t => t.RegionId == regionId);
+        if (hasActiveTables)
+            return false; // service signals caller: delete tables first
+
+        var region = await _db.Regions.FirstOrDefaultAsync(r => r.Id == regionId);
+        if (region is null) return false;
+
+        region.IsDeleted = true;
+        region.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return true;
     }
 
     private static double Clamp(double value, double min, double max)

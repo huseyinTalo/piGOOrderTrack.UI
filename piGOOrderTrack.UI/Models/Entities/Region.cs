@@ -8,5 +8,9 @@ public class Region
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
+    // Floor-plan: each region has its own grid canvas
+    public double GridWidth { get; set; } = 600;
+    public double GridHeight { get; set; } = 400;
+
     public ICollection<Table> Tables { get; set; } = new List<Table>();
 }

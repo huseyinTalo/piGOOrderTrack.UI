@@ -6,6 +6,8 @@ public class FloorPlanRegionDto
 {
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
+    public double GridWidth { get; set; }
+    public double GridHeight { get; set; }
 }
 
 public class FloorPlanTableDto
@@ -56,4 +58,29 @@ public class CreateTableOnPlanDto
     public double Height { get; set; } = 80;
     public TableShape Shape { get; set; } = TableShape.Rectangle;
     public int? Seats { get; set; }
+}
+
+public class CreateRegionDto
+{
+    public string Name { get; set; } = string.Empty;
+    public double GridWidth { get; set; } = 600;
+    public double GridHeight { get; set; } = 400;
+}
+
+public class RenameRegionDto
+{
+    public int RegionId { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
+public class ResizeRegionDto
+{
+    public int RegionId { get; set; }
+    public double GridWidth { get; set; }
+    public double GridHeight { get; set; }
+}
+
+public class DeleteRegionRequest
+{
+    public int RegionId { get; set; }
 }

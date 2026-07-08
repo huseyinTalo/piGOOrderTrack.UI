@@ -58,6 +58,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<Region>(entity =>
         {
             entity.HasQueryFilter(e => !e.IsDeleted);
+            entity.Property(e => e.GridWidth).HasDefaultValue(600.0);
+            entity.Property(e => e.GridHeight).HasDefaultValue(400.0);
         });
 
         builder.Entity<Table>(entity =>

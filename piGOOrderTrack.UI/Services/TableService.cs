@@ -23,7 +23,8 @@ public class TableService : ITableService
             {
                 Id = t.Id,
                 Name = t.Name,
-                RegionName = t.Region.Name
+                RegionName = t.Region.Name,
+                Seats = t.Seats
             })
             .ToListAsync();
     }

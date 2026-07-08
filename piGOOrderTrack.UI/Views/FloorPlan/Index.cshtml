@@ -1,6 +1,5 @@
 @{
     ViewData["Title"] = "Plan Düzenle";
-    var regionOptions = (List<piGOOrderTrack.UI.Models.ViewModels.RegionOptionViewModel>)ViewBag.Regions;
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
@@ -11,71 +10,56 @@
     </div>
 </div>
 
-<div class="row g-3 mb-3">
+<div class="row g-2 mb-3 align-items-end flex-wrap">
     <div class="col-auto">
-        <label class="form-label">Snap</label>
-        <select id="snapSelect" class="form-select form-select-sm">
+        <label class="form-label mb-1">Izgara</label>
+        <select id="snapSelect" class="form-select form-select-sm" style="width:90px;">
+            <option value="1">1 px</option>
+            <option value="5" selected>5 px</option>
             <option value="10">10 px</option>
-            <option value="20" selected>20 px</option>
-            <option value="40">40 px</option>
         </select>
     </div>
-    <div class="col-auto d-flex align-items-end">
+    <div class="col-auto">
         <div class="card p-2">
-            <strong>Yeni Masa Ekle</strong>
-            <div class="d-flex gap-2 mt-1 flex-wrap">
-                <input id="newTableName" class="form-control form-control-sm" style="width:140px;" placeholder="Masa adı" />
-                <select id="newTableRegion" class="form-select form-select-sm" style="width:150px;">
-                    @foreach (var r in regionOptions)
-                    {
-                        <option value="@r.Id">@r.Name</option>
-                    }
-                </select>
-                <select id="newTableShape" class="form-select form-select-sm" style="width:120px;">
-                    <option value="0">Dikdörtgen</option>
-                    <option value="1">Daire</option>
-                </select>
-                <input id="newTableSeats" class="form-control form-control-sm" style="width:80px;" type="number" min="1" placeholder="Koltuk" />
-                <button id="addTableBtn" class="btn btn-sm btn-primary">Ekle</button>
+            <strong class="d-block mb-1" style="font-size:.85rem;">Yeni Bölge</strong>
+            <div class="d-flex gap-1 flex-wrap">
+                <input id="newRegionName" class="form-control form-control-sm" style="width:130px;" placeholder="Bölge adı" />
+                <input id="newRegionWidth" class="form-control form-control-sm" type="number" min="200" value="600" style="width:80px;" placeholder="En" />
+                <input id="newRegionHeight" class="form-control form-control-sm" type="number" min="150" value="400" style="width:80px;" placeholder="Boy" />
+                <button id="addRegionBtn" class="btn btn-sm btn-primary">Ekle</button>
             </div>
         </div>
     </div>
 </div>
 
-<div id="planWrapper" style="overflow:auto; border:1px solid #dee2e6; border-radius:4px; background:#f8f9fa;">
-    <div id="planContainer" style="position:relative; width:1200px; height:800px; background-image:radial-gradient(circle, #adb5bd 1px, transparent 1px); background-size:20px 20px;">
-    </div>
-</div>
+<div id="regionsArea"></div>
 
-<div id="editPanel" class="card mt-3" style="display:none; max-width:400px;">
+<div id="editPanel" class="card mt-3" style="display:none; max-width:420px; position:sticky; bottom:16px;">
     <div class="card-body">
-        <h6 class="card-title">Masa Özellikleri</h6>
+        <h6 class="card-title mb-2">Masa Özellikleri</h6>
         <input type="hidden" id="editTableId" />
-        <div class="mb-2">
-            <label class="form-label form-label-sm">Ad</label>
-            <input id="editName" class="form-control form-control-sm" />
+        <div class="row g-2">
+            <div class="col-7">
+                <label class="form-label form-label-sm mb-0">Ad</label>
+                <input id="editName" class="form-control form-control-sm" />
+            </div>
+            <div class="col-5">
+                <label class="form-label form-label-sm mb-0">Koltuk Sayısı</label>
+                <input id="editSeats" type="number" min="1" class="form-control form-control-sm" />
+            </div>
+            <div class="col-6">
+                <label class="form-label form-label-sm mb-0">Bölge</label>
+                <select id="editRegion" class="form-select form-select-sm"></select>
+            </div>
+            <div class="col-6">
+                <label class="form-label form-label-sm mb-0">Şekil</label>
+                <select id="editShape" class="form-select form-select-sm">
+                    <option value="0">Dikdörtgen</option>
+                    <option value="1">Daire</option>
+                </select>
+            </div>
         </div>
-        <div class="mb-2">
-            <label class="form-label form-label-sm">Bölge</label>
-            <select id="editRegion" class="form-select form-select-sm">
-                @foreach (var r in regionOptions)
-                {
-                    <option value="@r.Id">@r.Name</option>
-                }
-            </select>
-        </div>
-        <div class="mb-2">
-            <label class="form-label form-label-sm">Şekil</label>
-            <select id="editShape" class="form-select form-select-sm">
-                <option value="0">Dikdörtgen</option>
-                <option value="1">Daire</option>
-            </select>
-        </div>
-        <div class="mb-3">
-            <label class="form-label form-label-sm">Koltuk Sayısı</label>
-            <input id="editSeats" type="number" min="1" class="form-control form-control-sm" />
-        </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex gap-2 mt-3">
             <button id="applyEditBtn" class="btn btn-sm btn-primary">Uygula</button>
             <button id="deleteTableBtn" class="btn btn-sm btn-outline-danger">Masayı Sil</button>
             <button id="closeEditBtn" class="btn btn-sm btn-outline-secondary ms-auto">Kapat</button>
@@ -84,11 +68,17 @@
 </div>
 
 <style>
+.region-container {
+    background-image: radial-gradient(circle, #adb5bd 1px, transparent 1px);
+    background-size: 5px 5px;
+    box-sizing: content-box;
+}
 .plan-table {
     position: absolute;
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-direction: column;
     font-size: 0.75rem;
     font-weight: 600;
     cursor: grab;
@@ -99,9 +89,11 @@
     box-sizing: border-box;
     text-align: center;
 }
+.plan-table:active { cursor: grabbing; }
 .plan-table.selected {
     outline: 3px solid #0d6efd;
     outline-offset: 2px;
+    z-index: 10;
 }
 .plan-table .resize-handle {
     position: absolute;
@@ -112,40 +104,168 @@
     background: #6c757d;
     cursor: se-resize;
     border-radius: 2px 0 4px 0;
+    touch-action: none;
+}
+.seat-dot {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background: #495057;
+    border: 1.5px solid #fff;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 2;
 }
 </style>
 
 @section Scripts {
 <script src="~/lib/interactjs/interact.min.js"></script>
 <script>
-const PLAN_WIDTH = 1200;
-const PLAN_HEIGHT = 800;
-const container = document.getElementById('planContainer');
-
-let tables = [];     // current state: {id, name, regionId, posX, posY, width, height, rotation, shape, seats}
+let regions = [];
+let tables = [];
 let selectedId = null;
 
 function snapSize() {
-    return parseInt(document.getElementById('snapSelect').value, 10) || 20;
+    return parseInt(document.getElementById('snapSelect').value, 10) || 5;
 }
 
 function snap(v, grid) {
     return Math.round(v / grid) * grid;
 }
 
-function tableColor(shape) {
-    return shape === 1 ? '#cfe2ff' : '#e9ecef';
+function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
+function updateGridBackground() {
+    const g = snapSize();
+    document.querySelectorAll('.region-container').forEach(c => {
+        c.style.backgroundSize = `${g}px ${g}px`;
+    });
+}
+
+// ─── Seat dots ────────────────────────────────────────────────────────────────
+
+function updateSeatDots(el, t) {
+    el.querySelectorAll('.seat-dot').forEach(d => d.remove());
+    const n = t.seats;
+    if (!n || n <= 0) return;
+    const dotSize = 10;
+    const half = dotSize / 2;
+    const w = t.width;
+    const h = t.height;
+    const isCircle = t.shape === 1;
+
+    for (let i = 0; i < n; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'seat-dot';
+        let dx, dy;
+
+        if (isCircle) {
+            const angle = (i / n) * 2 * Math.PI - Math.PI / 2;
+            const rx = w / 2 - half - 2;
+            const ry = h / 2 - half - 2;
+            dx = w / 2 + rx * Math.cos(angle) - half;
+            dy = h / 2 + ry * Math.sin(angle) - half;
+        } else {
+            const perim = 2 * (w + h);
+            const dist = (i / n) * perim;
+            if (dist < w) {
+                dx = dist - half; dy = -half;
+            } else if (dist < w + h) {
+                dx = w - half; dy = dist - w - half;
+            } else if (dist < 2 * w + h) {
+                dx = (2 * w + h - dist) - half; dy = h - half;
+            } else {
+                dx = -half; dy = (2 * w + 2 * h - dist) - half;
+            }
+        }
+        dot.style.left = Math.round(dx) + 'px';
+        dot.style.top = Math.round(dy) + 'px';
+        el.appendChild(dot);
+    }
+}
+
+// ─── Region rendering ─────────────────────────────────────────────────────────
+
+function renderAllRegions() {
+    const area = document.getElementById('regionsArea');
+    // remove stale region cards
+    area.querySelectorAll('[data-region-card]').forEach(card => {
+        if (!regions.find(r => r.id === parseInt(card.dataset.regionCard))) card.remove();
+    });
+    regions.forEach(renderRegionCard);
+}
+
+function renderRegionCard(region) {
+    const area = document.getElementById('regionsArea');
+    let card = document.getElementById(`region-card-${region.id}`);
+    if (!card) {
+        card = document.createElement('div');
+        card.id = `region-card-${region.id}`;
+        card.dataset.regionCard = region.id;
+        card.className = 'card mb-3';
+        card.innerHTML = `
+            <div class="card-header d-flex align-items-center gap-2 py-1 flex-wrap">
+                <strong class="me-auto region-title"></strong>
+                <small class="text-muted region-size-label"></small>
+                <div class="d-flex gap-1 align-items-center flex-wrap" style="font-size:.8rem;">
+                    <input class="form-control form-control-sm add-table-name py-0" style="width:110px;" placeholder="Masa adı" />
+                    <select class="form-select form-select-sm add-table-shape py-0" style="width:110px;">
+                        <option value="0">Dikdörtgen</option>
+                        <option value="1">Daire</option>
+                    </select>
+                    <input class="form-control form-control-sm add-table-seats py-0" type="number" min="1" style="width:65px;" placeholder="Koltuk" />
+                    <button class="btn btn-sm btn-outline-primary py-0 add-table-btn">+ Masa</button>
+                </div>
+                <div class="d-flex gap-1">
+                    <button class="btn btn-sm btn-outline-secondary py-0 rename-region-btn">Adı Değiştir</button>
+                    <button class="btn btn-sm btn-outline-secondary py-0 resize-region-btn">Boyut</button>
+                    <button class="btn btn-sm btn-outline-danger py-0 delete-region-btn">Sil</button>
+                </div>
+            </div>
+            <div class="p-0" style="overflow:auto;">
+                <div id="region-cont-${region.id}" class="region-container" style="position:relative;"></div>
+            </div>
+        `;
+
+        // bind buttons
+        card.querySelector('.rename-region-btn').addEventListener('click', () => promptRenameRegion(region.id));
+        card.querySelector('.resize-region-btn').addEventListener('click', () => promptResizeRegion(region.id));
+        card.querySelector('.delete-region-btn').addEventListener('click', () => deleteRegion(region.id));
+        card.querySelector('.add-table-btn').addEventListener('click', () => addTableToRegion(region.id, card));
+
+        area.appendChild(card);
+    }
+
+    card.querySelector('.region-title').textContent = region.name;
+    card.querySelector('.region-size-label').textContent = `${region.gridWidth} × ${region.gridHeight} px`;
+    const cont = document.getElementById(`region-cont-${region.id}`);
+    cont.style.width = region.gridWidth + 'px';
+    cont.style.height = region.gridHeight + 'px';
+    const g = snapSize();
+    cont.style.backgroundSize = `${g}px ${g}px`;
+}
+
+// ─── Table rendering ──────────────────────────────────────────────────────────
+
 function renderTable(t) {
+    const cont = document.getElementById(`region-cont-${t.regionId}`);
+    if (!cont) return;
+
     let el = document.getElementById(`table-${t.id}`);
+    if (el && el.parentElement !== cont) {
+        el.remove();
+        el = null;
+    }
+
     if (!el) {
         el = document.createElement('div');
         el.id = `table-${t.id}`;
         el.className = 'plan-table';
         el.dataset.id = t.id;
         el.innerHTML = `<span class="label"></span><div class="resize-handle"></div>`;
-        container.appendChild(el);
+        cont.appendChild(el);
         attachInteract(el);
         el.addEventListener('click', (e) => {
             if (e.target.classList.contains('resize-handle')) return;
@@ -159,13 +279,15 @@ function renderTable(t) {
     el.style.width = t.width + 'px';
     el.style.height = t.height + 'px';
     el.style.borderRadius = isCircle ? '50%' : '6px';
-    el.style.background = tableColor(t.shape);
+    el.style.background = isCircle ? '#cfe2ff' : '#e9ecef';
     el.querySelector('.label').textContent = t.name + (t.seats ? ` (${t.seats})` : '');
     el.querySelector('.resize-handle').style.display = isCircle ? 'none' : '';
-    el.dataset.x = t.posX;
-    el.dataset.y = t.posY;
     el.classList.toggle('selected', t.id === selectedId);
+
+    updateSeatDots(el, t);
 }
+
+// ─── interact.js drag/resize ──────────────────────────────────────────────────
 
 function attachInteract(el) {
     if (typeof interact === 'undefined') return;
@@ -175,15 +297,22 @@ function attachInteract(el) {
             listeners: {
                 move(event) {
                     const grid = snapSize();
-                    const x = snap((parseFloat(event.target.dataset.x) || 0) + event.dx, grid);
-                    const y = snap((parseFloat(event.target.dataset.y) || 0) + event.dy, grid);
                     const t = tables.find(t => t.id === Number(event.target.dataset.id));
                     if (!t) return;
-                    t.posX = Math.max(0, Math.min(PLAN_WIDTH - t.width, x));
-                    t.posY = Math.max(0, Math.min(PLAN_HEIGHT - t.height, y));
-                    event.target.dataset.x = t.posX;
-                    event.target.dataset.y = t.posY;
-                    renderTable(t);
+                    const region = regions.find(r => r.id === t.regionId);
+                    const maxX = region ? Math.max(0, region.gridWidth - t.width) : 9999;
+                    const maxY = region ? Math.max(0, region.gridHeight - t.height) : 9999;
+
+                    // drift-free: absolute from offsetLeft/Top + delta
+                    const rawX = event.target.offsetLeft + event.dx;
+                    const rawY = event.target.offsetTop + event.dy;
+
+                    t.posX = Math.round(Math.max(0, Math.min(maxX, snap(rawX, grid))));
+                    t.posY = Math.round(Math.max(0, Math.min(maxY, snap(rawY, grid))));
+
+                    event.target.style.left = t.posX + 'px';
+                    event.target.style.top = t.posY + 'px';
+                    updateSeatDots(event.target, t);
                 }
             }
         })
@@ -194,16 +323,18 @@ function attachInteract(el) {
                     const grid = snapSize();
                     const t = tables.find(t => t.id === Number(event.target.dataset.id));
                     if (!t) return;
-                    t.width = Math.max(40, snap(event.rect.width, grid));
-                    t.height = Math.max(40, snap(event.rect.height, grid));
-                    renderTable(t);
+                    t.width = Math.round(Math.max(40, snap(event.rect.width, grid)));
+                    t.height = Math.round(Math.max(40, snap(event.rect.height, grid)));
+                    event.target.style.width = t.width + 'px';
+                    event.target.style.height = t.height + 'px';
+                    updateSeatDots(event.target, t);
                 }
             },
-            modifiers: [
-                interact.modifiers.restrictSize({ min: { width: 40, height: 40 } })
-            ]
+            modifiers: [interact.modifiers.restrictSize({ min: { width: 40, height: 40 } })]
         });
 }
+
+// ─── Selection / Edit panel ───────────────────────────────────────────────────
 
 function selectTable(id) {
     selectedId = id;
@@ -215,56 +346,108 @@ function selectTable(id) {
     const t = tables.find(t => t.id === id);
     if (!t) return;
 
+    populateEditRegionSelect(t.regionId);
     document.getElementById('editPanel').style.display = '';
     document.getElementById('editTableId').value = t.id;
     document.getElementById('editName').value = t.name;
-    document.getElementById('editRegion').value = t.regionId;
     document.getElementById('editShape').value = t.shape;
     document.getElementById('editSeats').value = t.seats ?? '';
 }
 
-async function loadPlan() {
-    const data = await getJson('/FloorPlan/Data');
-    if (!data) return;
-
-    tables = data.tables;
-    container.innerHTML = '';
-    tables.forEach(renderTable);
+function populateEditRegionSelect(currentRegionId) {
+    const sel = document.getElementById('editRegion');
+    sel.innerHTML = regions.map(r =>
+        `<option value="${r.id}"${r.id === currentRegionId ? ' selected' : ''}>${escHtml(r.name)}</option>`
+    ).join('');
 }
 
-document.getElementById('addTableBtn').addEventListener('click', async () => {
-    const name = document.getElementById('newTableName').value.trim();
-    const regionId = parseInt(document.getElementById('newTableRegion').value, 10);
-    const shape = parseInt(document.getElementById('newTableShape').value, 10);
-    const seats = parseInt(document.getElementById('newTableSeats').value, 10) || null;
+// ─── Region CRUD ──────────────────────────────────────────────────────────────
 
-    if (!name) {
-        alert('Masa adı zorunludur.');
-        return;
+async function promptRenameRegion(id) {
+    const region = regions.find(r => r.id === id);
+    if (!region) return;
+    const name = prompt('Yeni bölge adı:', region.name);
+    if (!name || !name.trim()) return;
+    try {
+        await postJson('/FloorPlan/RenameRegion', { regionId: id, name: name.trim() });
+        region.name = name.trim();
+        renderRegionCard(region);
+    } catch (e) {
+        alert(e.message || 'Yeniden adlandırılamadı.');
     }
+}
 
-    const posX = 20;
-    const posY = 20;
+async function promptResizeRegion(id) {
+    const region = regions.find(r => r.id === id);
+    if (!region) return;
+    const w = parseFloat(prompt('Yeni genişlik (px):', region.gridWidth));
+    const h = parseFloat(prompt('Yeni yükseklik (px):', region.gridHeight));
+    if (!w || !h || w < 200 || h < 150) { alert('Geçersiz boyut (min 200×150).'); return; }
+    try {
+        await postJson('/FloorPlan/ResizeRegion', { regionId: id, gridWidth: w, gridHeight: h });
+        region.gridWidth = w;
+        region.gridHeight = h;
+        renderRegionCard(region);
+    } catch (e) {
+        alert(e.message || 'Boyutlandırılamadı.');
+    }
+}
+
+async function deleteRegion(id) {
+    if (!confirm('Bu bölgeyi silmek istediğinize emin misiniz? Bölgedeki tüm masaların önce silinmesi gerekir.')) return;
+    try {
+        await postJson('/FloorPlan/DeleteRegion', { regionId: id });
+        regions = regions.filter(r => r.id !== id);
+        const card = document.getElementById(`region-card-${id}`);
+        if (card) card.remove();
+    } catch (e) {
+        alert(e.message || 'Bölge silinemedi.');
+    }
+}
+
+// ─── Table CRUD ───────────────────────────────────────────────────────────────
+
+async function addTableToRegion(regionId, card) {
+    const nameInput = card.querySelector('.add-table-name');
+    const shapeInput = card.querySelector('.add-table-shape');
+    const seatsInput = card.querySelector('.add-table-seats');
+
+    const name = nameInput.value.trim();
+    const shape = parseInt(shapeInput.value, 10);
+    const seats = parseInt(seatsInput.value, 10) || null;
+
+    if (!name) { alert('Masa adı zorunludur.'); return; }
 
     try {
-        const t = await postJson('/FloorPlan/CreateTable', { name, regionId, posX, posY, width: 80, height: 80, shape, seats });
+        const t = await postJson('/FloorPlan/CreateTable', {
+            name, regionId, posX: 10, posY: 10, width: 80, height: 80, shape, seats
+        });
         tables.push(t);
         renderTable(t);
-        document.getElementById('newTableName').value = '';
+        nameInput.value = '';
+        seatsInput.value = '';
     } catch (e) {
         alert(e.message || 'Masa eklenemedi.');
     }
-});
+}
 
 document.getElementById('applyEditBtn').addEventListener('click', () => {
     const id = parseInt(document.getElementById('editTableId').value, 10);
     const t = tables.find(t => t.id === id);
     if (!t) return;
 
+    const newRegionId = parseInt(document.getElementById('editRegion').value, 10);
+    const regionChanged = newRegionId !== t.regionId;
+
     t.name = document.getElementById('editName').value.trim() || t.name;
-    t.regionId = parseInt(document.getElementById('editRegion').value, 10);
+    t.regionId = newRegionId;
     t.shape = parseInt(document.getElementById('editShape').value, 10);
     t.seats = parseInt(document.getElementById('editSeats').value, 10) || null;
+
+    if (regionChanged) {
+        const oldEl = document.getElementById(`table-${t.id}`);
+        if (oldEl) oldEl.remove();
+    }
     renderTable(t);
 });
 
@@ -292,6 +475,25 @@ document.getElementById('closeEditBtn').addEventListener('click', () => {
     });
 });
 
+// ─── Add region ───────────────────────────────────────────────────────────────
+
+document.getElementById('addRegionBtn').addEventListener('click', async () => {
+    const name = document.getElementById('newRegionName').value.trim();
+    const gridWidth = parseFloat(document.getElementById('newRegionWidth').value) || 600;
+    const gridHeight = parseFloat(document.getElementById('newRegionHeight').value) || 400;
+    if (!name) { alert('Bölge adı zorunludur.'); return; }
+    try {
+        const r = await postJson('/FloorPlan/CreateRegion', { name, gridWidth, gridHeight });
+        regions.push(r);
+        renderRegionCard(r);
+        document.getElementById('newRegionName').value = '';
+    } catch (e) {
+        alert(e.message || 'Bölge eklenemedi.');
+    }
+});
+
+// ─── Save layout ──────────────────────────────────────────────────────────────
+
 document.getElementById('saveBtn').addEventListener('click', async () => {
     const payload = tables.map(t => ({
         tableId: t.id,
@@ -302,9 +504,8 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
         rotation: t.rotation || 0,
         regionId: t.regionId,
         shape: t.shape,
-        seats: t.seats
+        seats: t.seats ?? null
     }));
-
     try {
         await postJson('/FloorPlan/SaveLayout', payload);
         alert('Plan kaydedildi.');
@@ -313,11 +514,20 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     }
 });
 
-document.getElementById('snapSelect').addEventListener('change', () => {
-    const grid = snapSize();
-    const gridPx = grid + 'px';
-    container.style.backgroundSize = `${gridPx} ${gridPx}`;
-});
+// ─── Snap selector ────────────────────────────────────────────────────────────
+
+document.getElementById('snapSelect').addEventListener('change', updateGridBackground);
+
+// ─── Load ─────────────────────────────────────────────────────────────────────
+
+async function loadPlan() {
+    const data = await getJson('/FloorPlan/Data');
+    if (!data) return;
+    regions = data.regions;
+    tables = data.tables;
+    renderAllRegions();
+    tables.forEach(t => renderTable(t));
+}
 
 loadPlan();
 </script>

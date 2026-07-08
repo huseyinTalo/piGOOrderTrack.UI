@@ -41,40 +41,48 @@ public static class DbInitializer
     }
 
     /// <summary>
-    /// One-time auto-layout pass: spreads tables that all sit at (0,0) across a grid.
-    /// Call after applying the AddFloorPlanGeometry migration.
+    /// One-time auto-layout: spreads tables sitting at (0,0) within their own region grid.
+    /// Groups by RegionId so each region's tables are arranged independently.
     /// </summary>
     public static async Task AutoLayoutTablesAsync(IServiceProvider services)
     {
         var db = services.GetRequiredService<ApplicationDbContext>();
 
-        // Only touch tables where everything is at origin (default/unplaced)
+        var regions = await db.Regions
+            .IgnoreQueryFilters()
+            .Where(r => !r.IsDeleted)
+            .Select(r => new { r.Id, r.GridWidth, r.GridHeight })
+            .ToListAsync();
+
         var tables = await db.Tables
             .IgnoreQueryFilters()
             .Where(t => !t.IsDeleted)
-            .OrderBy(t => t.RegionId).ThenBy(t => t.Name)
+            .OrderBy(t => t.Name)
             .ToListAsync();
 
         bool anyChanged = false;
-        const int cols = 10;
         const double spacing = 100;
         const double originTolerance = 0.001;
 
-        int idx = 0;
-        foreach (var t in tables)
+        foreach (var region in regions)
         {
-            if (Math.Abs(t.PosX) < originTolerance && Math.Abs(t.PosY) < originTolerance)
+            var regionTables = tables.Where(t => t.RegionId == region.Id).ToList();
+            int cols = Math.Max(1, (int)(region.GridWidth / spacing));
+            int idx = 0;
+
+            foreach (var t in regionTables)
             {
-                t.PosX = (idx % cols) * spacing + 20;
-                t.PosY = (idx / cols) * spacing + 20;
-                anyChanged = true;
+                if (Math.Abs(t.PosX) < originTolerance && Math.Abs(t.PosY) < originTolerance)
+                {
+                    t.PosX = (idx % cols) * spacing + 10;
+                    t.PosY = (idx / cols) * spacing + 10;
+                    anyChanged = true;
+                }
+                idx++;
             }
-            idx++;
         }
 
         if (anyChanged)
-        {
             await db.SaveChangesAsync();
-        }
     }
 }

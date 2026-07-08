@@ -33,6 +33,7 @@ public class OrdersController : Controller
 
         ViewBag.TableId = tableId;
         ViewBag.TableName = table.Name;
+        ViewBag.TableSeats = table.Seats;
         return View();
     }
 
