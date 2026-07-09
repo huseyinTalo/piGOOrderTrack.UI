@@ -1,38 +1,36 @@
 {
   "Version": 1,
-  "WorkspaceRootPath": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\",
+  "WorkspaceRootPath": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\",
   "Documents": [
     {
-      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigotrackui\\pigoordertrack.ui\\pigoordertrack.ui\\appsettings.development.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
+      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigo6\\pigoordertrack.ui\\pigoordertrack.ui\\appsettings.development.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
       "RelativeMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|solutionrelative:pigoordertrack.ui\\appsettings.development.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
     },
     {
-      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigotrackui\\pigoordertrack.ui\\pigoordertrack.ui\\migrations\\20260625200336_initial1.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigo6\\pigoordertrack.ui\\pigoordertrack.ui\\migrations\\20260625200336_initial1.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|solutionrelative:pigoordertrack.ui\\migrations\\20260625200336_initial1.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
-      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigotrackui\\pigoordertrack.ui\\pigoordertrack.ui\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigo6\\pigoordertrack.ui\\pigoordertrack.ui\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|solutionrelative:pigoordertrack.ui\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
-      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigotrackui\\pigoordertrack.ui\\pigoordertrack.ui\\wwwroot\\css\\site.css||{A5401142-F49D-43DB-90B1-F57BA349E55C}",
+      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigo6\\pigoordertrack.ui\\pigoordertrack.ui\\wwwroot\\css\\site.css||{A5401142-F49D-43DB-90B1-F57BA349E55C}",
       "RelativeMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|solutionrelative:pigoordertrack.ui\\wwwroot\\css\\site.css||{A5401142-F49D-43DB-90B1-F57BA349E55C}"
     },
     {
-      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigotrackui\\pigoordertrack.ui\\pigoordertrack.ui\\wwwroot\\lib\\interactjs\\interact.min.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
+      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigo6\\pigoordertrack.ui\\pigoordertrack.ui\\wwwroot\\lib\\interactjs\\interact.min.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
       "RelativeMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|solutionrelative:pigoordertrack.ui\\wwwroot\\lib\\interactjs\\interact.min.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
     },
     {
-      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigotrackui\\pigoordertrack.ui\\pigoordertrack.ui\\wwwroot\\lib\\chartjs\\chart.umd.min.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}",
-      "RelativeMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|solutionrelative:pigoordertrack.ui\\wwwroot\\lib\\chartjs\\chart.umd.min.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
-    },
-    {
-      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigotrackui\\pigoordertrack.ui\\pigoordertrack.ui\\services\\statisticsservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigo6\\pigoordertrack.ui\\pigoordertrack.ui\\services\\statisticsservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|solutionrelative:pigoordertrack.ui\\services\\statisticsservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
-      "AbsoluteMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|c:\\users\\79153\\desktop\\true path\\github\\pigotrackui\\pigoordertrack.ui\\pigoordertrack.ui\\controllers\\homecontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
-      "RelativeMoniker": "D:0:0:{A2AD6DF7-0E84-4FAF-9DA5-AC2E16915A6A}|piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj|solutionrelative:pigoordertrack.ui\\controllers\\homecontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\lib\\chartjs\\chart.umd.min.js||{14D17961-FE51-464D-9111-C4AF11D7D99A}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Controllers\\HomeController.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     }
   ],
   "DocumentGroupContainers": [
@@ -60,35 +58,33 @@
               "$type": "Document",
               "DocumentIndex": 1,
               "Title": "20260625200336_Initial1.cs",
-              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Migrations\\20260625200336_Initial1.cs",
+              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Migrations\\20260625200336_Initial1.cs",
               "RelativeDocumentMoniker": "piGOOrderTrack.UI\\Migrations\\20260625200336_Initial1.cs",
-              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Migrations\\20260625200336_Initial1.cs",
+              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Migrations\\20260625200336_Initial1.cs",
               "RelativeToolTip": "piGOOrderTrack.UI\\Migrations\\20260625200336_Initial1.cs",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-06-25T20:03:37.502Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-06-25T20:03:37.502Z"
             },
             {
               "$type": "Document",
               "DocumentIndex": 2,
               "Title": "Program.cs",
-              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Program.cs",
+              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Program.cs",
               "RelativeDocumentMoniker": "piGOOrderTrack.UI\\Program.cs",
-              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Program.cs",
+              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Program.cs",
               "RelativeToolTip": "piGOOrderTrack.UI\\Program.cs",
               "ViewState": "AgIAADwAAAAAAAAAAAAAAFIAAAAVAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-06-25T20:00:43.458Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-06-25T20:00:43.458Z"
             },
             {
               "$type": "Document",
               "DocumentIndex": 0,
               "Title": "appsettings.Development.json",
-              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\appsettings.Development.json",
+              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\appsettings.Development.json",
               "RelativeDocumentMoniker": "piGOOrderTrack.UI\\appsettings.Development.json",
-              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\appsettings.Development.json",
+              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\appsettings.Development.json",
               "RelativeToolTip": "piGOOrderTrack.UI\\appsettings.Development.json",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAkAAAAEAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
@@ -99,66 +95,61 @@
               "$type": "Document",
               "DocumentIndex": 3,
               "Title": "site.css",
-              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\css\\site.css",
+              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\css\\site.css",
               "RelativeDocumentMoniker": "piGOOrderTrack.UI\\wwwroot\\css\\site.css",
-              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\css\\site.css",
+              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\css\\site.css",
               "RelativeToolTip": "piGOOrderTrack.UI\\wwwroot\\css\\site.css",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAADEAAAAOAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003000|",
-              "WhenOpened": "2026-06-25T19:59:19.907Z",
-              "EditorCaption": ""
-            },
-            {
-              "$type": "Document",
-              "DocumentIndex": 5,
-              "Title": "chart.umd.min.js",
-              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\lib\\chartjs\\chart.umd.min.js",
-              "RelativeDocumentMoniker": "piGOOrderTrack.UI\\wwwroot\\lib\\chartjs\\chart.umd.min.js",
-              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\lib\\chartjs\\chart.umd.min.js",
-              "RelativeToolTip": "piGOOrderTrack.UI\\wwwroot\\lib\\chartjs\\chart.umd.min.js",
-              "ViewState": "AgIAAA0AAAAAAAAAAAA4wBMAAADKhgMAAAAAAA==",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
-              "WhenOpened": "2026-06-25T19:58:22.377Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-06-25T19:59:19.907Z"
             },
             {
               "$type": "Document",
               "DocumentIndex": 6,
+              "Title": "chart.umd.min.js",
+              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\lib\\chartjs\\chart.umd.min.js",
+              "RelativeDocumentMoniker": "..\\..\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\lib\\chartjs\\chart.umd.min.js",
+              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\lib\\chartjs\\chart.umd.min.js",
+              "RelativeToolTip": "..\\..\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\lib\\chartjs\\chart.umd.min.js",
+              "ViewState": "AgIAAA0AAAAAAAAAAAA4wBMAAADKhgMAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
+              "WhenOpened": "2026-06-25T19:58:22.377Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 5,
               "Title": "StatisticsService.cs",
-              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Services\\StatisticsService.cs",
+              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Services\\StatisticsService.cs",
               "RelativeDocumentMoniker": "piGOOrderTrack.UI\\Services\\StatisticsService.cs",
-              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Services\\StatisticsService.cs",
+              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Services\\StatisticsService.cs",
               "RelativeToolTip": "piGOOrderTrack.UI\\Services\\StatisticsService.cs",
               "ViewState": "AgIAAFwAAAAAAAAAAAAIwH0AAAAlAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-06-25T19:53:51.124Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-06-25T19:53:51.124Z"
             },
             {
               "$type": "Document",
               "DocumentIndex": 4,
               "Title": "interact.min.js",
-              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\lib\\interactjs\\interact.min.js",
+              "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\lib\\interactjs\\interact.min.js",
               "RelativeDocumentMoniker": "piGOOrderTrack.UI\\wwwroot\\lib\\interactjs\\interact.min.js",
-              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\lib\\interactjs\\interact.min.js",
+              "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\wwwroot\\lib\\interactjs\\interact.min.js",
               "RelativeToolTip": "piGOOrderTrack.UI\\wwwroot\\lib\\interactjs\\interact.min.js",
               "ViewState": "AgIAAEIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001646|",
-              "WhenOpened": "2026-06-25T19:50:54.667Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-06-25T19:50:54.667Z"
             },
             {
               "$type": "Document",
               "DocumentIndex": 7,
               "Title": "HomeController.cs",
               "DocumentMoniker": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Controllers\\HomeController.cs",
-              "RelativeDocumentMoniker": "piGOOrderTrack.UI\\Controllers\\HomeController.cs",
+              "RelativeDocumentMoniker": "..\\..\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Controllers\\HomeController.cs",
               "ToolTip": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Controllers\\HomeController.cs",
-              "RelativeToolTip": "piGOOrderTrack.UI\\Controllers\\HomeController.cs",
+              "RelativeToolTip": "..\\..\\piGOTrackUI\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\Controllers\\HomeController.cs",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAABoAAAAgAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-06-25T19:47:55.643Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-06-25T19:47:55.643Z"
             }
           ]
         }

@@ -1,26 +1,32 @@
 {
   "format": 1,
   "restore": {
-    "/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/piGOOrderTrack.UI.csproj": {}
+    "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj": {}
   },
   "projects": {
-    "/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/piGOOrderTrack.UI.csproj": {
+    "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/piGOOrderTrack.UI.csproj",
+        "projectUniqueName": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj",
         "projectName": "piGOOrderTrack.UI",
-        "projectPath": "/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/piGOOrderTrack.UI.csproj",
-        "packagesPath": "/root/.nuget/packages/",
-        "outputPath": "/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/",
+        "projectPath": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\piGOOrderTrack.UI.csproj",
+        "packagesPath": "C:\\Users\\79153\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\79153\\Desktop\\True Path\\GITHUB\\piGO6\\piGOOrderTrack.UI\\piGOOrderTrack.UI\\obj\\",
         "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
         "configFilePaths": [
-          "/root/.nuget/NuGet/NuGet.Config"
+          "C:\\Users\\79153\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
         "originalTargetFrameworks": [
           "net9.0"
         ],
         "sources": {
-          "/usr/lib/dotnet/library-packs": {},
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "C:\\Program Files\\dotnet\\library-packs": {},
           "https://api.nuget.org/v3/index.json": {}
         },
         "frameworks": {
@@ -39,7 +45,7 @@
           "auditLevel": "low",
           "auditMode": "direct"
         },
-        "SdkAnalysisLevel": "10.0.100"
+        "SdkAnalysisLevel": "9.0.200"
       },
       "frameworks": {
         "net9.0": {
@@ -85,20 +91,6 @@
           ],
           "assetTargetFallback": true,
           "warn": true,
-          "downloadDependencies": [
-            {
-              "name": "Microsoft.AspNetCore.App.Ref",
-              "version": "[9.0.17, 9.0.17]"
-            },
-            {
-              "name": "Microsoft.NETCore.App.Host.linux-x64",
-              "version": "[9.0.17, 9.0.17]"
-            },
-            {
-              "name": "Microsoft.NETCore.App.Ref",
-              "version": "[9.0.17, 9.0.17]"
-            }
-          ],
           "frameworkReferences": {
             "Microsoft.AspNetCore.App": {
               "privateAssets": "none"
@@ -107,7 +99,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "/usr/lib/dotnet/sdk/10.0.109/PortableRuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.200-preview.0.25057.12/PortableRuntimeIdentifierGraph.json"
         }
       }
     }
