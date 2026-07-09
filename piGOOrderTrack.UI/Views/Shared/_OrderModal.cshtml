@@ -26,17 +26,24 @@
                             <div id="omCatPanes" class="border border-top-0 rounded-bottom p-2 mb-3" style="max-height:280px; overflow-y:auto;"></div>
                         </div>
 
-                        <!-- b) Order summary: grouped by product; rows selectable to fill the payment amount -->
-                        <h6 class="d-flex align-items-center">Sipariş Özeti
+                        <!-- b) Order items (interactive): one row per item; rows selectable to fill
+                             the payment amount (convenience only — no item↔payment link is stored);
+                             per-item cancel lives here (§5.6). -->
+                        <h6 class="d-flex align-items-center">Sipariş Kalemleri
                             <small class="text-muted ms-2 fw-normal">satıra dokun → tutarı ödemeye ekle</small>
                         </h6>
-                        <div id="omSummary" class="list-group mb-2"></div>
+                        <div id="omItems" class="list-group mb-2"></div>
                         <div class="d-flex align-items-center gap-2 mb-3">
                             <span class="text-muted small" id="omDraftInfo" style="display:none;">
                                 Taslak: <strong id="omDraftTotal">0,00 ₺</strong> (kaydedilmedi)
                             </span>
                             <button id="omSaveBtn" class="btn btn-sm btn-primary ms-auto" disabled>Kaydet</button>
                         </div>
+
+                        <!-- c) Order summary (READ-ONLY, additional section): same items grouped by
+                             product ("Çay ×3 — 90 ₺"). No selection, no cancel, no interaction. -->
+                        <h6>Sipariş Özeti <small class="text-muted fw-normal">(salt-okunur)</small></h6>
+                        <div id="omSummary" class="list-group mb-3"></div>
                     </div>
 
                     <div class="col-lg-5">
@@ -96,9 +103,10 @@
 .product-card .p-name { font-weight: 600; font-size: .8rem; }
 .product-card .p-price { font-size: .75rem; color: #6c757d; }
 .product-card .p-stock { font-size: .7rem; color: #dc3545; }
-.summary-row { cursor: pointer; user-select: none; }
-.summary-row.selected { background: #cfe2ff; }
-.summary-row .badge-draft { font-size: .65rem; }
+.item-row { cursor: pointer; user-select: none; }
+.item-row.selected { background: #cfe2ff; }
+.item-row .badge-draft, .summary-row .badge-draft { font-size: .65rem; }
+.summary-row { background: #f8f9fa; }   /* read-only look */
 .pay-method-card {
     border: 1px solid #dee2e6;
     border-radius: .5rem;
