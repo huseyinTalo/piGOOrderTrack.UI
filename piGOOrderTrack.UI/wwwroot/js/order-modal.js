@@ -43,6 +43,7 @@ const OrderModal = (function () {
         changeMethods = {};
         addPayments = [];
         selectedItems = new Set();
+        activeGroupKey = null;   // each modal open starts on the "★ Favoriler" tab
     }
 
     async function ensureLookups() {
@@ -103,6 +104,15 @@ const OrderModal = (function () {
     }
 
     // ─── Picker: category tabs, "★ Favoriler" default ────────────────────────
+    // All product cards live in ONE container; every card carries its group key
+    // (data-group = category name or the Favoriler group). The active tab and the
+    // visible cards are bound through that explicit key — never through indexes —
+    // so switching tabs always shows exactly that category's products (and the
+    // Favoriler tab only IsStarred products; soft-deleted products never arrive
+    // from the server at all).
+    let activeGroupKey = null;
+
+    function isFavGroup(name) { return name.includes('Favoriler'); }
 
     function renderPicker() {
         const tabs = el('omCatTabs');
@@ -113,40 +123,61 @@ const OrderModal = (function () {
         if (readOnly) return;
 
         const groups = pickerGroups || [];
-        // Default active tab = "★ Favoriler" when present, otherwise the first group.
-        let activeIdx = groups.findIndex(g => g.groupName.includes('Favoriler'));
-        if (activeIdx < 0) activeIdx = 0;
+        if (!groups.length) return;
 
-        groups.forEach((g, idx) => {
+        // Default (or restore) active tab: "★ Favoriler" when present, else first group.
+        if (!groups.find(g => g.groupName === activeGroupKey)) {
+            const fav = groups.find(g => isFavGroup(g.groupName));
+            activeGroupKey = fav ? fav.groupName : groups[0].groupName;
+        }
+
+        const cardsWrap = document.createElement('div');
+        cardsWrap.className = 'd-flex flex-wrap gap-2';
+        panes.appendChild(cardsWrap);
+
+        groups.forEach(g => {
+            // Tab
             const li = document.createElement('li');
             li.className = 'nav-item';
             const a = document.createElement('a');
             a.href = '#';
-            a.className = 'nav-link' + (idx === activeIdx ? ' active' : '');
+            a.className = 'nav-link';
+            a.dataset.group = g.groupName;
             a.textContent = g.groupName;
             a.addEventListener('click', e => {
                 e.preventDefault();
-                tabs.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
-                a.classList.add('active');
-                panes.querySelectorAll('.cat-pane').forEach((p, i) => p.style.display = i === idx ? '' : 'none');
+                activeGroupKey = g.groupName;
+                applyPickerFilter();
             });
             li.appendChild(a);
             tabs.appendChild(li);
 
-            const pane = document.createElement('div');
-            pane.className = 'cat-pane d-flex flex-wrap gap-2';
-            pane.style.display = idx === activeIdx ? '' : 'none';
+            // Cards of this group — tagged with the SAME key the tab carries
             g.products.forEach(p => {
                 const card = document.createElement('div');
                 card.className = 'product-card';
+                card.dataset.group = g.groupName;
+                card.dataset.categoryId = isFavGroup(g.groupName) ? '' : g.groupName;
+                card.dataset.starred = isFavGroup(g.groupName) ? 'true' : 'false';
                 card.innerHTML = `<div class="p-name"></div><div class="p-price"></div>` +
                     (p.trackStock ? `<div class="p-stock">Stok: ${p.stockQuantity}</div>` : '');
                 card.querySelector('.p-name').textContent = p.name;
                 card.querySelector('.p-price').textContent = formatMoney(p.price);
                 card.addEventListener('click', () => addToDraft(p));
-                pane.appendChild(card);
+                cardsWrap.appendChild(card);
             });
-            panes.appendChild(pane);
+        });
+
+        applyPickerFilter();
+    }
+
+    // Show ONLY the cards whose data-group matches the active tab's key.
+    function applyPickerFilter() {
+        el('omCatTabs').querySelectorAll('.nav-link').forEach(a => {
+            a.classList.toggle('active', a.dataset.group === activeGroupKey);
+        });
+        el('omCatPanes').querySelectorAll('.product-card').forEach(card => {
+            card.style.display = card.dataset.group === activeGroupKey ? '' : 'none';
         });
     }
 
