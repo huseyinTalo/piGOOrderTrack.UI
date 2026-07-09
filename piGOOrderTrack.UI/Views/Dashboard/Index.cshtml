@@ -59,15 +59,20 @@
     <div class="col-12 text-muted">Yükleniyor…</div>
 </div>
 
-<h2 class="h5">Ürün Satış Raporu</h2>
+<div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+    <h2 class="h5 mb-0">Ürün Satış Raporu</h2>
+    <select id="categoryFilter" class="form-select form-select-sm" style="max-width:220px;">
+        <option value="">Tüm kategoriler</option>
+    </select>
+</div>
 <div class="table-responsive">
     <table class="table table-striped table-sm align-middle">
         <thead>
             <tr>
                 <th>Ürün</th>
                 <th>Kategori</th>
-                <th class="text-end">Satılan Adet</th>
-                <th class="text-end">Ciro</th>
+                <th class="text-end sortable" data-sort="quantity" style="cursor:pointer;">Satılan Adet <span class="sort-ind"></span></th>
+                <th class="text-end sortable" data-sort="revenue" style="cursor:pointer;">Ciro <span class="sort-ind"></span></th>
             </tr>
         </thead>
         <tbody id="salesBody">
@@ -78,23 +83,52 @@
 
 @section Scripts {
 <script>
-function currentFilterQuery() {
+let salesRows = [];
+let sortKey = 'revenue';
+let sortDesc = true;
+
+// Date inputs are pre-filled on load (client-side): current business day 06:00 → now.
+(function fillDefaultDates() {
+    const now = new Date();
+    const start = new Date(now);
+    if (now.getHours() < 3) start.setDate(start.getDate() - 1);   // 00:00–03:00 belongs to the previous business day
+    start.setHours(6, 0, 0, 0);
+    document.getElementById('filterFrom').value = toLocalInputValue(start);
+    document.getElementById('filterTo').value = toLocalInputValue(now);
+})();
+
+function currentFilterQuery(withCategory) {
     const from = document.getElementById('filterFrom').value;
     const to = document.getElementById('filterTo').value;
     const params = new URLSearchParams();
     if (from) params.set('from', from);
     if (to) params.set('to', to);
+    if (withCategory) {
+        const cat = document.getElementById('categoryFilter').value;
+        if (cat) params.set('categoryId', cat);
+    }
     const qs = params.toString();
     return qs ? `?${qs}` : '';
 }
 
+async function loadCategories() {
+    const cats = await getJson('/Dashboard/Categories') || [];
+    const sel = document.getElementById('categoryFilter');
+    cats.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.name;
+        sel.appendChild(opt);
+    });
+}
+
 async function loadStats() {
-    const qs = currentFilterQuery();
     const [summary, sales] = await Promise.all([
-        getJson(`/Dashboard/Summary${qs}`),
-        getJson(`/Dashboard/ProductSales${qs}`)
+        getJson(`/Dashboard/Summary${currentFilterQuery(false)}`),
+        getJson(`/Dashboard/ProductSales${currentFilterQuery(true)}`)
     ]);
     if (!summary) return;
+    salesRows = sales || [];
 
     document.getElementById('windowLabel').textContent =
         `${formatDateTime(summary.from)} — ${formatDateTime(summary.to)}`;
@@ -123,13 +157,24 @@ async function loadStats() {
         });
     }
 
+    renderSalesTable();
+}
+
+// Sortable quantity/revenue columns (desc ↔ asc toggle)
+function renderSalesTable() {
+    document.querySelectorAll('.sortable .sort-ind').forEach(s => s.textContent = '');
+    const activeInd = document.querySelector(`.sortable[data-sort="${sortKey}"] .sort-ind`);
+    if (activeInd) activeInd.textContent = sortDesc ? '▼' : '▲';
+
     const body = document.getElementById('salesBody');
     body.innerHTML = '';
-    if (!sales || !sales.length) {
+    if (!salesRows.length) {
         body.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Bu aralıkta satış yok.</td></tr>';
         return;
     }
-    sales.forEach(r => {
+
+    const sorted = [...salesRows].sort((a, b) => sortDesc ? b[sortKey] - a[sortKey] : a[sortKey] - b[sortKey]);
+    sorted.forEach(r => {
         const tr = document.createElement('tr');
         tr.innerHTML = `<td></td><td></td><td class="text-end"></td><td class="text-end"></td>`;
         const tds = tr.querySelectorAll('td');
@@ -141,13 +186,28 @@ async function loadStats() {
     });
 }
 
+document.querySelectorAll('.sortable').forEach(th => {
+    th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (sortKey === key) sortDesc = !sortDesc;
+        else { sortKey = key; sortDesc = true; }
+        renderSalesTable();
+    });
+});
+
 document.getElementById('applyFilterBtn').addEventListener('click', loadStats);
+document.getElementById('categoryFilter').addEventListener('change', loadStats);
 document.getElementById('resetFilterBtn').addEventListener('click', () => {
-    document.getElementById('filterFrom').value = '';
-    document.getElementById('filterTo').value = '';
+    const now = new Date();
+    const start = new Date(now);
+    if (now.getHours() < 3) start.setDate(start.getDate() - 1);
+    start.setHours(6, 0, 0, 0);
+    document.getElementById('filterFrom').value = toLocalInputValue(start);
+    document.getElementById('filterTo').value = toLocalInputValue(now);
     loadStats();
 });
 
+loadCategories();
 loadStats();
 </script>
 }

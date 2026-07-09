@@ -1,0 +1,549 @@
+/*
+ * Shared order modal (Views/Shared/_OrderModal.cshtml).
+ * Two modes with the SAME component:
+ *   - 'live':   open/append orders on the live floor plan. Draft items persist only on Kaydet
+ *               (single transaction); payments / item cancel / close persist immediately (AJAX).
+ *   - 'closed': 7-day back-office correction of a Closed order. EVERYTHING (item add/cancel,
+ *               payment add/remove/method change) is drafted and applied atomically on Kaydet;
+ *               the order stays Closed and Paid == Total is re-validated server-side.
+ */
+const OrderModal = (function () {
+    let bsModal = null;
+    let mode = 'live';          // 'live' | 'closed'
+    let readOnly = false;
+    let table = null;           // live mode
+    let order = null;           // persisted order dto (null while only drafting a new order)
+    let onChanged = null;
+
+    // Drafts
+    let draft = [];             // additions: [{productId, name, price, quantity}]
+    let draftCancelIds = [];    // closed mode: item ids marked cancelled
+    let removePaymentIds = [];  // closed mode
+    let changeMethods = {};     // closed mode: paymentId -> new methodId
+    let addPayments = [];       // closed mode: [{methodId, amount, methodName}]
+
+    let pickerGroups = null;
+    let paymentMethods = null;
+    let selectedMethodId = null;
+    let selectedGroups = new Set();  // productIds selected in the summary (amount-fill convenience only)
+
+    function esc(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function el(id) { return document.getElementById(id); }
+
+    function resetState() {
+        order = null;
+        draft = [];
+        draftCancelIds = [];
+        removePaymentIds = [];
+        changeMethods = {};
+        addPayments = [];
+        selectedGroups = new Set();
+    }
+
+    async function ensureLookups() {
+        if (!pickerGroups) pickerGroups = await getJson('/Orders/ProductPicker') || [];
+        if (!paymentMethods) {
+            paymentMethods = await getJson('/Orders/PaymentMethods') || [];
+            selectedMethodId = paymentMethods.length ? paymentMethods[0].id : null;
+        }
+    }
+
+    // ─── Public entry points ─────────────────────────────────────────────────
+
+    async function openForTable(t) {
+        mode = 'live';
+        readOnly = false;
+        table = t;
+        resetState();
+        await ensureLookups();
+
+        el('omTitle').textContent = `Masa: ${t.name}`;
+        const seats = el('omSeats');
+        if (t.seats) { seats.textContent = `${t.seats} koltuk`; seats.style.display = ''; }
+        else seats.style.display = 'none';
+        el('omClosedBadge').style.display = 'none';
+        el('omReadOnlyBadge').style.display = 'none';
+        el('omOrderName').value = '';
+
+        const existing = await getJson(`/Orders/GetActiveOrder?tableId=${t.id}`);
+        order = existing && existing.id ? existing : null;
+
+        renderAll();
+        show();
+    }
+
+    async function openForClosed(orderId, editable) {
+        mode = 'closed';
+        readOnly = !editable;
+        table = null;
+        resetState();
+        await ensureLookups();
+
+        order = await getJson(`/Orders/GetOrder?orderId=${orderId}`);
+        if (!order) { alert('Sipariş yüklenemedi.'); return; }
+
+        el('omTitle').textContent = `Masa: ${order.tableName}`;
+        el('omSeats').style.display = 'none';
+        el('omClosedBadge').style.display = '';
+        el('omReadOnlyBadge').style.display = readOnly ? '' : 'none';
+        el('omOrderName').value = order.name || '';
+
+        renderAll();
+        show();
+    }
+
+    function show() {
+        bsModal = bsModal || new bootstrap.Modal(el('orderModal'));
+        bsModal.show();
+    }
+
+    // ─── Picker: category tabs, "★ Favoriler" default ────────────────────────
+
+    function renderPicker() {
+        const tabs = el('omCatTabs');
+        const panes = el('omCatPanes');
+        el('omPickerSection').style.display = readOnly ? 'none' : '';
+        tabs.innerHTML = '';
+        panes.innerHTML = '';
+        if (readOnly) return;
+
+        const groups = pickerGroups || [];
+        // Default active tab = "★ Favoriler" when present, otherwise the first group.
+        let activeIdx = groups.findIndex(g => g.groupName.includes('Favoriler'));
+        if (activeIdx < 0) activeIdx = 0;
+
+        groups.forEach((g, idx) => {
+            const li = document.createElement('li');
+            li.className = 'nav-item';
+            const a = document.createElement('a');
+            a.href = '#';
+            a.className = 'nav-link' + (idx === activeIdx ? ' active' : '');
+            a.textContent = g.groupName;
+            a.addEventListener('click', e => {
+                e.preventDefault();
+                tabs.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
+                a.classList.add('active');
+                panes.querySelectorAll('.cat-pane').forEach((p, i) => p.style.display = i === idx ? '' : 'none');
+            });
+            li.appendChild(a);
+            tabs.appendChild(li);
+
+            const pane = document.createElement('div');
+            pane.className = 'cat-pane d-flex flex-wrap gap-2';
+            pane.style.display = idx === activeIdx ? '' : 'none';
+            g.products.forEach(p => {
+                const card = document.createElement('div');
+                card.className = 'product-card';
+                card.innerHTML = `<div class="p-name"></div><div class="p-price"></div>` +
+                    (p.trackStock ? `<div class="p-stock">Stok: ${p.stockQuantity}</div>` : '');
+                card.querySelector('.p-name').textContent = p.name;
+                card.querySelector('.p-price').textContent = formatMoney(p.price);
+                card.addEventListener('click', () => addToDraft(p));
+                pane.appendChild(card);
+            });
+            panes.appendChild(pane);
+        });
+    }
+
+    function addToDraft(p) {
+        const existing = draft.find(d => d.productId === p.id);
+        if (existing) existing.quantity++;
+        else draft.push({ productId: p.id, name: p.name, price: p.price, quantity: 1 });
+        renderSummary();
+        renderTotals();
+    }
+
+    // ─── Summary: grouped by product, selectable rows ────────────────────────
+
+    function buildGroups() {
+        const map = new Map(); // productId -> group
+        const grp = (p, name, price) => {
+            if (!map.has(p)) map.set(p, {
+                productId: p, name, activeQty: 0, activeAmount: 0,
+                draftQty: 0, draftAmount: 0, cancelledQty: 0,
+                activeItemIds: [], draftCancelledIds: []
+            });
+            return map.get(p);
+        };
+
+        (order ? order.items : []).forEach(i => {
+            const g = grp(i.productId, i.productName);
+            if (i.status === 1) { g.cancelledQty += i.quantity; return; }
+            if (mode === 'closed' && draftCancelIds.includes(i.id)) {
+                g.draftCancelledIds.push(i.id);
+                g.cancelledQty += i.quantity;
+                return;
+            }
+            g.activeQty += i.quantity;
+            g.activeAmount += i.lineTotal;
+            g.activeItemIds.push(i.id);
+        });
+
+        draft.forEach(d => {
+            const g = grp(d.productId, d.name);
+            g.draftQty += d.quantity;
+            g.draftAmount += d.price * d.quantity;
+        });
+
+        return [...map.values()].filter(g => g.activeQty || g.draftQty || g.draftCancelledIds.length || g.cancelledQty);
+    }
+
+    function renderSummary() {
+        const wrap = el('omSummary');
+        wrap.innerHTML = '';
+        const groups = buildGroups();
+
+        if (!groups.length) {
+            wrap.innerHTML = '<div class="list-group-item text-muted small">Henüz ürün yok.</div>';
+            return;
+        }
+
+        groups.forEach(g => {
+            const qty = g.activeQty + g.draftQty;
+            const amount = g.activeAmount + g.draftAmount;
+            const row = document.createElement('div');
+            row.className = 'list-group-item summary-row d-flex align-items-center gap-2 py-1' +
+                (selectedGroups.has(g.productId) ? ' selected' : '');
+
+            const label = document.createElement('div');
+            label.className = 'flex-grow-1';
+            const cancelledNote = g.cancelledQty ? ` <span class="text-muted small text-decoration-line-through">(+${g.cancelledQty} iptal)</span>` : '';
+            const draftNote = g.draftQty ? ` <span class="badge bg-info badge-draft">+${g.draftQty} taslak</span>` : '';
+            label.innerHTML = `<strong>${esc(g.name)}</strong> ×${qty} — <strong>${formatMoney(amount)}</strong>${draftNote}${cancelledNote}`;
+
+            row.appendChild(label);
+
+            if (!readOnly && qty > 0) {
+                const minus = document.createElement('button');
+                minus.className = 'btn btn-sm btn-outline-danger py-0';
+                minus.textContent = '−';
+                minus.title = 'Bir kalem azalt / iptal et';
+                minus.addEventListener('click', e => { e.stopPropagation(); decrementGroup(g); });
+                row.appendChild(minus);
+            }
+            if (!readOnly && mode === 'closed' && g.draftCancelledIds.length) {
+                const undo = document.createElement('button');
+                undo.className = 'btn btn-sm btn-outline-secondary py-0';
+                undo.textContent = 'geri al';
+                undo.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const id = g.draftCancelledIds[g.draftCancelledIds.length - 1];
+                    draftCancelIds = draftCancelIds.filter(x => x !== id);
+                    renderSummary(); renderTotals();
+                });
+                row.appendChild(undo);
+            }
+
+            if (qty > 0) {
+                row.addEventListener('click', () => {
+                    if (selectedGroups.has(g.productId)) selectedGroups.delete(g.productId);
+                    else selectedGroups.add(g.productId);
+                    renderSummary();
+                    fillAmountFromSelection();
+                });
+            }
+
+            wrap.appendChild(row);
+        });
+    }
+
+    async function decrementGroup(g) {
+        // Prefer shrinking the unsaved draft first.
+        if (g.draftQty > 0) {
+            for (let i = draft.length - 1; i >= 0; i--) {
+                if (draft[i].productId === g.productId) {
+                    if (--draft[i].quantity <= 0) draft.splice(i, 1);
+                    break;
+                }
+            }
+            renderSummary(); renderTotals();
+            return;
+        }
+
+        if (!g.activeItemIds.length) return;
+        const itemId = g.activeItemIds[g.activeItemIds.length - 1]; // newest active item of this product
+
+        if (mode === 'live') {
+            if (!confirm(`${g.name} kalemini iptal etmek istediğinize emin misiniz?`)) return;
+            try {
+                order = await postJson('/Orders/CancelItem', { orderItemId: itemId });
+                renderAll();
+                if (onChanged) onChanged();
+            } catch (e) { alert(e.message); }
+        } else {
+            draftCancelIds.push(itemId);
+            renderSummary(); renderTotals();
+        }
+    }
+
+    function fillAmountFromSelection() {
+        const groups = buildGroups();
+        let sum = 0;
+        groups.forEach(g => {
+            if (selectedGroups.has(g.productId)) sum += g.activeAmount + g.draftAmount;
+        });
+        if (sum > 0) el('omPaymentAmount').value = sum.toFixed(2);
+    }
+
+    // ─── Payments ────────────────────────────────────────────────────────────
+
+    function renderMethodCards() {
+        const wrap = el('omMethodCards');
+        wrap.innerHTML = '';
+        (paymentMethods || []).forEach(m => {
+            const card = document.createElement('div');
+            card.className = 'pay-method-card' + (m.id === selectedMethodId ? ' selected' : '');
+            card.textContent = m.name;
+            card.addEventListener('click', () => {
+                selectedMethodId = m.id;
+                renderMethodCards();
+            });
+            wrap.appendChild(card);
+        });
+    }
+
+    function effectiveTotals() {
+        // Total: persisted active items (minus closed-mode draft cancels) + draft additions
+        let total = 0, paid = 0;
+        if (order) {
+            order.items.forEach(i => {
+                if (i.status === 1) return;
+                if (mode === 'closed' && draftCancelIds.includes(i.id)) return;
+                total += i.lineTotal;
+            });
+            order.payments.forEach(p => {
+                if (mode === 'closed' && removePaymentIds.includes(p.id)) return;
+                paid += p.amount;
+            });
+        }
+        addPayments.forEach(a => paid += a.amount);
+        const draftTotal = draft.reduce((s, d) => s + d.price * d.quantity, 0);
+        return { total: total + (mode === 'closed' ? draftTotal : 0), draftTotal, paid };
+    }
+
+    function renderPayments() {
+        const body = el('omPaymentsBody');
+        body.innerHTML = '';
+        if (!order && !addPayments.length) return;
+
+        (order ? order.payments : []).forEach(p => {
+            const removed = mode === 'closed' && removePaymentIds.includes(p.id);
+            const tr = document.createElement('tr');
+            if (removed) tr.className = 'text-decoration-line-through text-muted';
+
+            const methodTd = document.createElement('td');
+            if (mode === 'closed' && !removed && !readOnly) {
+                const sel = document.createElement('select');
+                sel.className = 'form-select form-select-sm';
+                sel.style.maxWidth = '150px';
+                sel.innerHTML = paymentMethods.map(m =>
+                    `<option value="${m.id}"${m.id === (changeMethods[p.id] ?? p.paymentMethodId) ? ' selected' : ''}>${esc(m.name)}</option>`).join('');
+                sel.addEventListener('change', () => {
+                    const v = parseInt(sel.value, 10);
+                    if (v === p.paymentMethodId) delete changeMethods[p.id];
+                    else changeMethods[p.id] = v;
+                });
+                methodTd.appendChild(sel);
+            } else {
+                methodTd.textContent = p.paymentMethodName;
+            }
+
+            const amountTd = document.createElement('td');
+            amountTd.className = 'text-end';
+            amountTd.textContent = formatMoney(p.amount);
+
+            const actionTd = document.createElement('td');
+            actionTd.className = 'text-end';
+            if (!readOnly) {
+                const btn = document.createElement('button');
+                btn.className = `btn btn-sm ${removed ? 'btn-outline-secondary' : 'btn-outline-danger'} py-0`;
+                btn.textContent = removed ? 'geri al' : 'Sil';
+                btn.addEventListener('click', async () => {
+                    if (mode === 'live') {
+                        if (!confirm('Bu ödemeyi silmek istediğinize emin misiniz?')) return;
+                        try {
+                            order = await postJson('/Orders/RemovePayment', { paymentId: p.id });
+                            renderAll();
+                            if (onChanged) onChanged();
+                        } catch (e) { alert(e.message); }
+                    } else {
+                        if (removed) removePaymentIds = removePaymentIds.filter(x => x !== p.id);
+                        else { removePaymentIds.push(p.id); delete changeMethods[p.id]; }
+                        renderPayments(); renderTotals();
+                    }
+                });
+                actionTd.appendChild(btn);
+            }
+
+            tr.append(methodTd, amountTd, actionTd);
+            body.appendChild(tr);
+        });
+
+        addPayments.forEach((a, idx) => {
+            const tr = document.createElement('tr');
+            tr.className = 'table-info';
+            tr.innerHTML = `<td></td><td class="text-end"></td><td class="text-end"></td>`;
+            tr.children[0].textContent = `${a.methodName} (taslak)`;
+            tr.children[1].textContent = formatMoney(a.amount);
+            const btn = document.createElement('button');
+            btn.className = 'btn btn-sm btn-outline-danger py-0';
+            btn.textContent = 'Kaldır';
+            btn.addEventListener('click', () => { addPayments.splice(idx, 1); renderPayments(); renderTotals(); });
+            tr.children[2].appendChild(btn);
+            body.appendChild(tr);
+        });
+    }
+
+    // ─── Totals + buttons ────────────────────────────────────────────────────
+
+    function hasClosedDraftChanges() {
+        return draft.length || draftCancelIds.length || removePaymentIds.length ||
+            Object.keys(changeMethods).length || addPayments.length;
+    }
+
+    function renderTotals() {
+        const t = effectiveTotals();
+
+        if (mode === 'live') {
+            const total = order ? order.totalAmount : 0;
+            const paid = order ? order.paidAmount : 0;
+            el('omTotal').textContent = formatMoney(total);
+            el('omPaid').textContent = formatMoney(paid);
+            el('omRemaining').textContent = formatMoney(total - paid);
+            el('omDraftTotal').textContent = formatMoney(t.draftTotal);
+            el('omDraftInfo').style.display = t.draftTotal > 0 ? '' : 'none';
+            el('omSaveBtn').disabled = draft.length === 0;
+            el('omCloseOrderBtn').style.display = '';
+            el('omCloseOrderBtn').disabled = !order || order.remainingAmount !== 0;
+        } else {
+            el('omTotal').textContent = formatMoney(t.total);
+            el('omPaid').textContent = formatMoney(t.paid);
+            el('omRemaining').textContent = formatMoney(t.total - t.paid);
+            el('omDraftInfo').style.display = 'none';
+            el('omSaveBtn').disabled = readOnly || !hasClosedDraftChanges();
+            el('omCloseOrderBtn').style.display = 'none';
+        }
+    }
+
+    function renderAll() {
+        el('omNameRow').style.display = mode === 'live' ? '' : 'none';
+        el('omSaveNameBtn').style.display = mode === 'live' && order ? '' : 'none';
+        if (mode === 'live' && order) el('omOrderName').value = order.name || '';
+        el('omNoOrderHint').style.display = mode === 'live' && !order ? '' : 'none';
+        el('omPaymentsSection').style.display = (mode === 'live' && !order) ? 'none' : '';
+        el('omPaymentAmount').disabled = readOnly;
+        el('omPayAllBtn').disabled = readOnly;
+        el('omAddPaymentBtn').disabled = readOnly;
+
+        renderPicker();
+        renderSummary();
+        renderMethodCards();
+        renderPayments();
+        renderTotals();
+    }
+
+    // ─── Wire up static buttons (once) ───────────────────────────────────────
+
+    function init() {
+        el('omSaveBtn').addEventListener('click', async () => {
+            try {
+                if (mode === 'live') {
+                    if (!table || !draft.length) return;
+                    order = await postJson('/Orders/SaveDraft', {
+                        tableId: table.id,
+                        name: el('omOrderName').value.trim() || null,
+                        items: draft.map(d => ({ productId: d.productId, quantity: d.quantity }))
+                    });
+                    draft = [];
+                    pickerGroups = await getJson('/Orders/ProductPicker'); // refresh stock counts
+                    renderAll();
+                } else {
+                    await postJson('/Orders/SaveClosedEdit', {
+                        orderId: order.id,
+                        addItems: draft.map(d => ({ productId: d.productId, quantity: d.quantity })),
+                        cancelItemIds: draftCancelIds,
+                        removePaymentIds: removePaymentIds,
+                        changePaymentMethods: Object.entries(changeMethods)
+                            .map(([paymentId, paymentMethodId]) => ({ paymentId: parseInt(paymentId, 10), paymentMethodId })),
+                        addPayments: addPayments.map(a => ({ paymentMethodId: a.methodId, amount: a.amount }))
+                    });
+                    bsModal.hide();
+                }
+                if (onChanged) onChanged();
+            } catch (e) {
+                alert(e.message || 'Kaydedilemedi.');
+            }
+        });
+
+        el('omPayAllBtn').addEventListener('click', () => {
+            const t = effectiveTotals();
+            const remaining = mode === 'live'
+                ? (order ? order.remainingAmount : 0)
+                : t.total - t.paid;
+            if (remaining > 0) el('omPaymentAmount').value = remaining.toFixed(2);
+        });
+
+        el('omAddPaymentBtn').addEventListener('click', async () => {
+            const amount = parseFloat(el('omPaymentAmount').value);
+            if (!amount || amount <= 0) { alert('Geçerli bir tutar girin.'); return; }
+            if (!selectedMethodId) { alert('Ödeme yöntemi seçin.'); return; }
+
+            if (mode === 'live') {
+                if (!order) { alert('Önce siparişi kaydedin.'); return; }
+                try {
+                    order = await postJson('/Orders/AddPayment', {
+                        orderId: order.id, paymentMethodId: selectedMethodId, amount
+                    });
+                    el('omPaymentAmount').value = '';
+                    selectedGroups = new Set();
+                    renderAll();
+                    if (onChanged) onChanged();
+                } catch (e) { alert(e.message); }
+            } else {
+                const m = paymentMethods.find(x => x.id === selectedMethodId);
+                addPayments.push({ methodId: selectedMethodId, amount, methodName: m ? m.name : '' });
+                el('omPaymentAmount').value = '';
+                selectedGroups = new Set();
+                renderSummary(); renderPayments(); renderTotals();
+            }
+        });
+
+        el('omSaveNameBtn').addEventListener('click', async () => {
+            if (!order || mode !== 'live') return;
+            try {
+                order = await postJson('/Orders/SetName', {
+                    orderId: order.id, name: el('omOrderName').value.trim() || null
+                });
+                renderAll();
+            } catch (e) { alert(e.message); }
+        });
+
+        el('omCloseOrderBtn').addEventListener('click', async () => {
+            if (!order || mode !== 'live') return;
+            if (!confirm('Siparişi kapatmak istediğinize emin misiniz?')) return;
+            try {
+                await postJson('/Orders/Close', { orderId: order.id });
+                bsModal.hide();
+                if (onChanged) onChanged();
+            } catch (e) { alert(e.message); }
+        });
+
+        el('orderModal').addEventListener('hidden.bs.modal', () => {
+            // Drafts are discarded — nothing was written unless Kaydet was pressed.
+            resetState();
+            if (onChanged) onChanged();
+        });
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+
+    return {
+        openForTable,
+        openForClosed,
+        set onChanged(cb) { onChanged = cb; }
+    };
+})();

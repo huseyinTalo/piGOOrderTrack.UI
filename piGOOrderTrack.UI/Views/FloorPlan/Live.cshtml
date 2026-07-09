@@ -11,98 +11,16 @@
     </div>
 </div>
 
-<div id="regionsLiveArea"></div>
+<!-- Regions as tabs: one region grid visible at a time -->
+<ul class="nav nav-tabs" id="regionTabs"></ul>
+<div id="regionPanes" class="border border-top-0 rounded-bottom p-1"></div>
 
-<!-- ─── Order modal ──────────────────────────────────────────────────────── -->
-<div class="modal fade" id="orderModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header py-2">
-                <h5 class="modal-title">
-                    Masa: <span id="omTableName"></span>
-                    <span class="badge bg-secondary ms-1" id="omSeats" style="display:none;"></span>
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
-            </div>
-            <div class="modal-body">
-                <div class="row g-3">
-                    <div class="col-lg-7">
-                        <div class="d-flex align-items-center gap-2 mb-2">
-                            <input id="omOrderName" class="form-control form-control-sm" placeholder="Sipariş adı (opsiyonel)" style="max-width:260px;" />
-                            <button id="omSaveNameBtn" class="btn btn-sm btn-outline-secondary" style="display:none;">Adı Kaydet</button>
-                        </div>
-
-                        <div id="omPickerGroups" class="mb-3"></div>
-
-                        <h6>Taslak (kaydedilmedi)</h6>
-                        <div class="table-responsive">
-                            <table class="table table-sm mb-2">
-                                <thead><tr><th>Ürün</th><th style="width:120px;">Adet</th><th class="text-end">Tutar</th><th></th></tr></thead>
-                                <tbody id="omDraftBody">
-                                    <tr><td colspan="4" class="text-muted text-center">Taslakta ürün yok.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                        <div class="d-flex align-items-center gap-2 mb-3">
-                            <strong>Taslak toplamı: <span id="omDraftTotal">0,00 ₺</span></strong>
-                            <button id="omSaveDraftBtn" class="btn btn-sm btn-primary ms-auto" disabled>Kaydet</button>
-                        </div>
-
-                        <div id="omItemsSection" style="display:none;">
-                            <h6>Sipariş Kalemleri</h6>
-                            <div class="table-responsive">
-                                <table class="table table-sm">
-                                    <thead><tr><th>Ürün</th><th>Adet</th><th class="text-end">Toplam</th><th>Durum</th><th></th></tr></thead>
-                                    <tbody id="omItemsBody"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-lg-5">
-                        <div class="card mb-3">
-                            <div class="card-body py-2">
-                                <dl class="row mb-0">
-                                    <dt class="col-6">Toplam</dt><dd class="col-6 text-end mb-0" id="omTotal">0,00 ₺</dd>
-                                    <dt class="col-6">Ödenen</dt><dd class="col-6 text-end mb-0" id="omPaid">0,00 ₺</dd>
-                                    <dt class="col-6">Kalan</dt><dd class="col-6 text-end mb-0" id="omRemaining">0,00 ₺</dd>
-                                </dl>
-                            </div>
-                        </div>
-
-                        <div id="omPaymentsSection" style="display:none;">
-                            <h6>Ödemeler</h6>
-                            <div class="table-responsive">
-                                <table class="table table-sm">
-                                    <thead><tr><th>Yöntem</th><th class="text-end">Tutar</th><th></th></tr></thead>
-                                    <tbody id="omPaymentsBody"></tbody>
-                                </table>
-                            </div>
-                            <div class="d-flex gap-1 mb-3">
-                                <select id="omPaymentMethod" class="form-select form-select-sm" style="max-width:150px;"></select>
-                                <input id="omPaymentAmount" type="number" step="0.01" min="0.01" class="form-control form-control-sm" placeholder="Tutar" style="max-width:120px;" />
-                                <button id="omAddPaymentBtn" class="btn btn-sm btn-outline-primary">Ödeme Ekle</button>
-                            </div>
-                            <button id="omCloseOrderBtn" class="btn btn-success w-100" disabled>Siparişi Kapat</button>
-                        </div>
-                        <div id="omNoOrderHint" class="text-muted">
-                            Henüz sipariş oluşmadı. Ürünleri taslağa ekleyip <strong>Kaydet</strong>'e basınca sipariş açılır.
-                            Kaydetmeden kapatırsanız hiçbir şey yazılmaz.
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
+@await Html.PartialAsync("_OrderModal")
 
 <style>
 .live-region-wrap { overflow: hidden; }
 .live-region-scale { transform-origin: top left; display: inline-block; }
-.live-plan-container {
-    position: relative;
-    background: #f8f9fa;
-}
+.live-plan-container { position: relative; background: #f8f9fa; }
 .live-table {
     position: absolute;
     display: flex;
@@ -121,6 +39,7 @@
 .live-table:hover { opacity: 0.85; }
 .live-table.free  { background: #d1e7dd; border-color: #198754; color: #0a3622; }
 .live-table.occupied { background: #f8d7da; border-color: #dc3545; color: #58151c; }
+.live-table .occupancy-timer { font-size: .65rem; font-variant-numeric: tabular-nums; }
 .seat-dot-live {
     position: absolute;
     width: 9px;
@@ -130,30 +49,13 @@
     border-radius: 50%;
     pointer-events: none;
 }
-.picker-cat { margin-bottom: .5rem; }
-.picker-cat > .cat-title { font-size: .8rem; font-weight: 700; color: #6c757d; margin-bottom: .25rem; }
-.picker-cards { display: flex; flex-wrap: wrap; gap: .4rem; }
-.product-card {
-    border: 1px solid #dee2e6;
-    border-radius: .5rem;
-    padding: .4rem .6rem;
-    min-width: 110px;
-    cursor: pointer;
-    user-select: none;
-    background: #fff;
-    text-align: center;
-}
-.product-card:hover { background: #e7f1ff; border-color: #0d6efd; }
-.product-card .p-name { font-weight: 600; font-size: .8rem; }
-.product-card .p-price { font-size: .75rem; color: #6c757d; }
-.product-card .p-stock { font-size: .7rem; color: #dc3545; }
 </style>
 
 @section Scripts {
+<script src="~/js/order-modal.js" asp-append-version="true"></script>
 <script>
-// ─── Floor plan rendering (per-region, responsive scale) ─────────────────────
-
 let planData = null;
+let activeRegionId = null;
 
 function seatDots(el, t) {
     el.querySelectorAll('.seat-dot-live').forEach(d => d.remove());
@@ -185,31 +87,51 @@ function seatDots(el, t) {
     }
 }
 
-function renderRegion(region, tables) {
-    const area = document.getElementById('regionsLiveArea');
-    let card = document.getElementById(`live-region-card-${region.id}`);
-    if (!card) {
-        card = document.createElement('div');
-        card.id = `live-region-card-${region.id}`;
-        card.className = 'card mb-3';
-        card.innerHTML = `
-            <div class="card-header py-1"><strong></strong></div>
-            <div class="live-region-wrap card-body p-1">
-                <div class="live-region-scale" id="live-scale-${region.id}">
-                    <div class="live-plan-container" id="live-cont-${region.id}"></div>
-                </div>
-            </div>`;
-        card.querySelector('strong').textContent = region.name;
-        area.appendChild(card);
+function renderTabs() {
+    const tabs = document.getElementById('regionTabs');
+    const panes = document.getElementById('regionPanes');
+    tabs.innerHTML = '';
+    panes.innerHTML = '';
+
+    if (!planData.regions.length) {
+        panes.innerHTML = '<div class="p-3 text-muted">Henüz bölge yok. Plan Düzenle sayfasından bölge ekleyin.</div>';
+        return;
     }
 
-    const cont = document.getElementById(`live-cont-${region.id}`);
-    cont.style.width = region.gridWidth + 'px';
-    cont.style.height = region.gridHeight + 'px';
-    scaleRegion(region);
+    if (!planData.regions.find(r => r.id === activeRegionId)) {
+        activeRegionId = planData.regions[0].id;
+    }
 
-    cont.innerHTML = '';
-    tables.forEach(t => {
+    planData.regions.forEach(region => {
+        const li = document.createElement('li');
+        li.className = 'nav-item';
+        const a = document.createElement('a');
+        a.href = '#';
+        a.className = 'nav-link' + (region.id === activeRegionId ? ' active' : '');
+        a.textContent = region.name;
+        a.addEventListener('click', e => {
+            e.preventDefault();
+            activeRegionId = region.id;
+            renderTabs();
+        });
+        li.appendChild(a);
+        tabs.appendChild(li);
+    });
+
+    const region = planData.regions.find(r => r.id === activeRegionId);
+    const wrap = document.createElement('div');
+    wrap.className = 'live-region-wrap';
+    wrap.innerHTML = `
+        <div class="live-region-scale" id="live-scale">
+            <div class="live-plan-container" id="live-cont"
+                 style="width:${region.gridWidth}px; height:${region.gridHeight}px;"></div>
+        </div>`;
+    panes.appendChild(wrap);
+
+    scaleActiveRegion();
+
+    const cont = document.getElementById('live-cont');
+    planData.tables.filter(t => t.regionId === region.id).forEach(t => {
         const el = document.createElement('div');
         el.className = `live-table ${t.isOccupied ? 'occupied' : 'free'}`;
         const isCircle = t.shape === 1;
@@ -221,274 +143,47 @@ function renderRegion(region, tables) {
         const nameSpan = document.createElement('span');
         nameSpan.textContent = t.name;
         el.appendChild(nameSpan);
-        if (t.isOccupied) {
-            const s = document.createElement('span');
-            s.style.fontSize = '.65rem';
-            s.textContent = 'Dolu';
-            el.appendChild(s);
+        if (t.isOccupied && t.openedAt) {
+            const timer = document.createElement('span');
+            timer.className = 'occupancy-timer';
+            timer.dataset.openedAt = t.openedAt;
+            timer.textContent = formatDuration(t.openedAt);
+            el.appendChild(timer);
         }
         seatDots(el, t);
-        el.addEventListener('click', () => openOrderModal(t));
+        el.addEventListener('click', () => OrderModal.openForTable(t));
         cont.appendChild(el);
     });
 }
 
-function scaleRegion(region) {
-    const scale = document.getElementById(`live-scale-${region.id}`);
-    if (!scale) return;
+function scaleActiveRegion() {
+    const region = planData && planData.regions.find(r => r.id === activeRegionId);
+    const scale = document.getElementById('live-scale');
+    if (!region || !scale) return;
     const wrap = scale.closest('.live-region-wrap');
     const availW = wrap.clientWidth || (window.innerWidth - 32);
-    const s = availW / region.gridWidth;   // fit container width, preserve aspect ratio
+    const s = availW / region.gridWidth;   // fit width, preserve aspect ratio
     scale.style.transform = `scale(${s})`;
-    scale.style.height = Math.round(region.gridHeight * s) + 'px';
     scale.style.width = Math.round(region.gridWidth * s) + 'px';
+    scale.style.height = Math.round(region.gridHeight * s) + 'px';
 }
+
+// Occupancy timers: server sends OpenedAt (UTC), the elapsed HH:mm is computed client-side.
+setInterval(() => {
+    document.querySelectorAll('.occupancy-timer').forEach(el => {
+        el.textContent = formatDuration(el.dataset.openedAt);
+    });
+}, 30000);
 
 async function loadPlan() {
     const data = await getJson('/FloorPlan/Data');
     if (!data) return;
     planData = data;
-    document.getElementById('regionsLiveArea').innerHTML = '';
-    data.regions.forEach(region => {
-        renderRegion(region, data.tables.filter(t => t.regionId === region.id));
-    });
+    renderTabs();
 }
 
-window.addEventListener('resize', () => {
-    if (planData) planData.regions.forEach(scaleRegion);
-});
-
-// ─── Order modal ──────────────────────────────────────────────────────────────
-
-let modalTable = null;      // table dto for the open modal
-let currentOrder = null;    // persisted order (null while only drafting)
-let draft = [];             // [{productId, name, price, quantity}]
-let pickerGroups = null;
-let paymentMethods = null;
-let orderModal = null;
-
-function esc(s) {
-    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-async function openOrderModal(table) {
-    modalTable = table;
-    draft = [];
-    currentOrder = null;
-
-    document.getElementById('omTableName').textContent = table.name;
-    const seatsBadge = document.getElementById('omSeats');
-    if (table.seats) {
-        seatsBadge.textContent = `${table.seats} koltuk`;
-        seatsBadge.style.display = '';
-    } else {
-        seatsBadge.style.display = 'none';
-    }
-    document.getElementById('omOrderName').value = '';
-
-    if (!pickerGroups) pickerGroups = await getJson('/Orders/ProductPicker');
-    if (!paymentMethods) {
-        paymentMethods = await getJson('/Orders/PaymentMethods') || [];
-        const sel = document.getElementById('omPaymentMethod');
-        sel.innerHTML = paymentMethods.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
-    }
-    renderPicker();
-    renderDraft();
-
-    const existing = await getJson(`/Orders/GetActiveOrder?tableId=${table.id}`);
-    setOrder(existing && existing.id ? existing : null);
-
-    orderModal = orderModal || new bootstrap.Modal(document.getElementById('orderModal'));
-    orderModal.show();
-}
-
-function renderPicker() {
-    const wrap = document.getElementById('omPickerGroups');
-    wrap.innerHTML = '';
-    (pickerGroups || []).forEach(g => {
-        const div = document.createElement('div');
-        div.className = 'picker-cat';
-        const title = document.createElement('div');
-        title.className = 'cat-title';
-        title.textContent = g.groupName;
-        const cards = document.createElement('div');
-        cards.className = 'picker-cards';
-        g.products.forEach(p => {
-            const card = document.createElement('div');
-            card.className = 'product-card';
-            card.innerHTML = `<div class="p-name"></div><div class="p-price"></div>` +
-                (p.trackStock ? `<div class="p-stock">Stok: ${p.stockQuantity}</div>` : '');
-            card.querySelector('.p-name').textContent = p.name;
-            card.querySelector('.p-price').textContent = formatMoney(p.price);
-            card.addEventListener('click', () => addToDraft(p));
-            cards.appendChild(card);
-        });
-        div.appendChild(title);
-        div.appendChild(cards);
-        wrap.appendChild(div);
-    });
-}
-
-function addToDraft(p) {
-    const existing = draft.find(d => d.productId === p.id);
-    if (existing) existing.quantity++;
-    else draft.push({ productId: p.id, name: p.name, price: p.price, quantity: 1 });
-    renderDraft();
-}
-
-function renderDraft() {
-    const body = document.getElementById('omDraftBody');
-    body.innerHTML = '';
-    if (draft.length === 0) {
-        body.innerHTML = '<tr><td colspan="4" class="text-muted text-center">Taslakta ürün yok.</td></tr>';
-    }
-    let total = 0;
-    draft.forEach((d, idx) => {
-        total += d.price * d.quantity;
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td></td>
-            <td>
-                <div class="input-group input-group-sm" style="width:110px;">
-                    <button class="btn btn-outline-secondary btn-minus">−</button>
-                    <input class="form-control text-center qty" type="number" min="1" value="${d.quantity}" />
-                    <button class="btn btn-outline-secondary btn-plus">+</button>
-                </div>
-            </td>
-            <td class="text-end"></td>
-            <td class="text-end"><button class="btn btn-sm btn-outline-danger btn-remove">×</button></td>`;
-        tr.children[0].textContent = d.name;
-        tr.children[2].textContent = formatMoney(d.price * d.quantity);
-        tr.querySelector('.btn-minus').addEventListener('click', () => { if (d.quantity > 1) { d.quantity--; renderDraft(); } });
-        tr.querySelector('.btn-plus').addEventListener('click', () => { d.quantity++; renderDraft(); });
-        tr.querySelector('.qty').addEventListener('change', e => {
-            d.quantity = Math.max(1, parseInt(e.target.value, 10) || 1);
-            renderDraft();
-        });
-        tr.querySelector('.btn-remove').addEventListener('click', () => { draft.splice(idx, 1); renderDraft(); });
-        body.appendChild(tr);
-    });
-    document.getElementById('omDraftTotal').textContent = formatMoney(total);
-    document.getElementById('omSaveDraftBtn').disabled = draft.length === 0;
-}
-
-function setOrder(order) {
-    currentOrder = order;
-    const has = !!order;
-    document.getElementById('omItemsSection').style.display = has ? '' : 'none';
-    document.getElementById('omPaymentsSection').style.display = has ? '' : 'none';
-    document.getElementById('omNoOrderHint').style.display = has ? 'none' : '';
-    document.getElementById('omSaveNameBtn').style.display = has ? '' : 'none';
-
-    if (!has) {
-        document.getElementById('omTotal').textContent = formatMoney(0);
-        document.getElementById('omPaid').textContent = formatMoney(0);
-        document.getElementById('omRemaining').textContent = formatMoney(0);
-        return;
-    }
-
-    document.getElementById('omOrderName').value = order.name || '';
-    document.getElementById('omTotal').textContent = formatMoney(order.totalAmount);
-    document.getElementById('omPaid').textContent = formatMoney(order.paidAmount);
-    document.getElementById('omRemaining').textContent = formatMoney(order.remainingAmount);
-    document.getElementById('omCloseOrderBtn').disabled = order.remainingAmount !== 0;
-
-    const itemsBody = document.getElementById('omItemsBody');
-    itemsBody.innerHTML = '';
-    order.items.forEach(i => {
-        const cancelled = i.status === 1;
-        const tr = document.createElement('tr');
-        if (cancelled) tr.className = 'text-decoration-line-through text-muted';
-        tr.innerHTML = `
-            <td></td><td>${i.quantity}</td><td class="text-end"></td>
-            <td>${cancelled ? 'İptal' : 'Aktif'}</td>
-            <td class="text-end">${cancelled ? '' : '<button class="btn btn-sm btn-outline-danger btn-cancel">İptal</button>'}</td>`;
-        tr.children[0].textContent = i.productName;
-        tr.children[2].textContent = formatMoney(i.lineTotal);
-        const btn = tr.querySelector('.btn-cancel');
-        if (btn) btn.addEventListener('click', async () => {
-            if (!confirm('Bu kalemi iptal etmek istediğinize emin misiniz?')) return;
-            try { setOrder(await postJson('/Orders/CancelItem', { orderItemId: i.id })); }
-            catch (e) { alert(e.message); }
-        });
-        itemsBody.appendChild(tr);
-    });
-
-    const payBody = document.getElementById('omPaymentsBody');
-    payBody.innerHTML = '';
-    order.payments.forEach(p => {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `<td></td><td class="text-end"></td>
-            <td class="text-end"><button class="btn btn-sm btn-outline-danger btn-del">Sil</button></td>`;
-        tr.children[0].textContent = p.paymentMethodName;
-        tr.children[1].textContent = formatMoney(p.amount);
-        tr.querySelector('.btn-del').addEventListener('click', async () => {
-            if (!confirm('Bu ödemeyi silmek istediğinize emin misiniz?')) return;
-            try { setOrder(await postJson('/Orders/RemovePayment', { paymentId: p.id })); }
-            catch (e) { alert(e.message); }
-        });
-        payBody.appendChild(tr);
-    });
-}
-
-document.getElementById('omSaveDraftBtn').addEventListener('click', async () => {
-    if (!modalTable || draft.length === 0) return;
-    try {
-        const order = await postJson('/Orders/SaveDraft', {
-            tableId: modalTable.id,
-            name: document.getElementById('omOrderName').value.trim() || null,
-            items: draft.map(d => ({ productId: d.productId, quantity: d.quantity }))
-        });
-        draft = [];
-        renderDraft();
-        pickerGroups = await getJson('/Orders/ProductPicker'); // refresh stock counts
-        renderPicker();
-        setOrder(order);
-        loadPlan(); // table is now occupied
-    } catch (e) {
-        alert(e.message || 'Kaydedilemedi.');
-    }
-});
-
-document.getElementById('omSaveNameBtn').addEventListener('click', async () => {
-    if (!currentOrder) return;
-    try {
-        setOrder(await postJson('/Orders/SetName', {
-            orderId: currentOrder.id,
-            name: document.getElementById('omOrderName').value.trim() || null
-        }));
-    } catch (e) { alert(e.message); }
-});
-
-document.getElementById('omAddPaymentBtn').addEventListener('click', async () => {
-    if (!currentOrder) return;
-    const amount = parseFloat(document.getElementById('omPaymentAmount').value);
-    const methodId = parseInt(document.getElementById('omPaymentMethod').value, 10);
-    if (!amount || amount <= 0) { alert('Geçerli bir tutar girin.'); return; }
-    try {
-        setOrder(await postJson('/Orders/AddPayment', { orderId: currentOrder.id, paymentMethodId: methodId, amount }));
-        document.getElementById('omPaymentAmount').value = '';
-    } catch (e) { alert(e.message); }
-});
-
-document.getElementById('omCloseOrderBtn').addEventListener('click', async () => {
-    if (!currentOrder) return;
-    if (!confirm('Siparişi kapatmak istediğinize emin misiniz?')) return;
-    try {
-        await postJson('/Orders/Close', { orderId: currentOrder.id });
-        orderModal.hide();
-        loadPlan();
-    } catch (e) { alert(e.message); }
-});
-
-document.getElementById('orderModal').addEventListener('hidden.bs.modal', () => {
-    // Draft is discarded — nothing was written unless "Kaydet" was pressed.
-    draft = [];
-    currentOrder = null;
-    modalTable = null;
-    loadPlan();
-});
-
+window.addEventListener('resize', scaleActiveRegion);
+OrderModal.onChanged = loadPlan;
 loadPlan();
 </script>
 }

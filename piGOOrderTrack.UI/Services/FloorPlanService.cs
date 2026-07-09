@@ -54,15 +54,16 @@ public class FloorPlanService : IFloorPlanService
         var occupancyMap = await _db.Orders
             .AsNoTracking()
             .Where(o => o.Status == OrderStatus.Open)
-            .Select(o => new { o.TableId, o.Id })
-            .ToDictionaryAsync(o => o.TableId, o => o.Id);
+            .Select(o => new { o.TableId, o.Id, o.OpenedAt })
+            .ToDictionaryAsync(o => o.TableId, o => new { o.Id, o.OpenedAt });
 
         foreach (var t in tables)
         {
-            if (occupancyMap.TryGetValue(t.Id, out var orderId))
+            if (occupancyMap.TryGetValue(t.Id, out var open))
             {
                 t.IsOccupied = true;
-                t.OpenOrderId = orderId;
+                t.OpenOrderId = open.Id;
+                t.OpenedAt = open.OpenedAt;
             }
         }
 

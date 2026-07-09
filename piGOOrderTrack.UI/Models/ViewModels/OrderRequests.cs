@@ -63,6 +63,7 @@ public class DraftItemDto
 public class ClosedOrderEditRequest
 {
     public int OrderId { get; set; }
+    public List<DraftItemDto>? AddItems { get; set; }
     public List<int>? CancelItemIds { get; set; }
     public List<int>? RemovePaymentIds { get; set; }
     public List<ChangePaymentMethodDto>? ChangePaymentMethods { get; set; }

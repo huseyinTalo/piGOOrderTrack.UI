@@ -10,6 +10,9 @@ public interface IStatisticsService
     /// </summary>
     Task<StatsSummaryDto> GetSummaryAsync(DateTime fromUtc, DateTime toUtc);
 
-    /// <summary>Product sales report for [fromUtc, toUtc): quantity + revenue per product (Active items by CreatedAt).</summary>
-    Task<List<ProductSalesRowDto>> GetProductSalesAsync(DateTime fromUtc, DateTime toUtc);
+    /// <summary>Product sales report for [fromUtc, toUtc): quantity + revenue per product (Active items by CreatedAt). Optional category filter.</summary>
+    Task<List<ProductSalesRowDto>> GetProductSalesAsync(DateTime fromUtc, DateTime toUtc, int? categoryId = null);
+
+    /// <summary>Active (non-deleted) categories for the report filter.</summary>
+    Task<List<CategoryOptionViewModel>> GetCategoryOptionsAsync();
 }

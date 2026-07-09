@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("piGOOrderTrack.UI")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+781cc57ea9fed34289e1d6a56b0e275d8a15f616")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+8fc5f915330c85fb869444d4318a7e1a41bcfb15")]
 [assembly: System.Reflection.AssemblyProductAttribute("piGOOrderTrack.UI")]
 [assembly: System.Reflection.AssemblyTitleAttribute("piGOOrderTrack.UI")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

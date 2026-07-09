@@ -23,13 +23,19 @@ public class DashboardController : Controller
         return Json(summary);
     }
 
-    /// <summary>Product sales report. Same window semantics as Summary.</summary>
+    /// <summary>Product sales report. Same window semantics as Summary; optional category filter.</summary>
     [HttpGet]
-    public async Task<IActionResult> ProductSales(DateTime? from, DateTime? to)
+    public async Task<IActionResult> ProductSales(DateTime? from, DateTime? to, int? categoryId)
     {
         var (fromUtc, toUtc) = ResolveWindow(from, to);
-        var rows = await _statisticsService.GetProductSalesAsync(fromUtc, toUtc);
+        var rows = await _statisticsService.GetProductSalesAsync(fromUtc, toUtc, categoryId);
         return Json(rows);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Categories()
+    {
+        return Json(await _statisticsService.GetCategoryOptionsAsync());
     }
 
     private static (DateTime FromUtc, DateTime ToUtc) ResolveWindow(DateTime? from, DateTime? to)

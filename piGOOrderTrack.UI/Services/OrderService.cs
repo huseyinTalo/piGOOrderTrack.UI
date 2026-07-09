@@ -574,6 +574,53 @@ public class OrderService : IOrderService
         await using var transaction = await _db.Database.BeginTransactionAsync();
         var now = DateTime.UtcNow;
 
+        // 0) Add items (correction may add missing items; price frozen at current price, stock rules apply)
+        foreach (var draft in request.AddItems ?? new List<DraftItemDto>())
+        {
+            if (draft.Quantity < 1)
+            {
+                return OrderServiceResult.Fail("Adet en az 1 olmalıdır.");
+            }
+
+            var product = await _db.Products.FirstOrDefaultAsync(p => p.Id == draft.ProductId);
+            if (product is null)
+            {
+                return OrderServiceResult.Fail("Eklenecek ürün bulunamadı.");
+            }
+
+            if (product.TrackStock && draft.Quantity > product.StockQuantity)
+            {
+                return OrderServiceResult.Fail($"'{product.Name}' için yetersiz stok. Kalan stok: {product.StockQuantity}.");
+            }
+
+            var newItem = new OrderItem
+            {
+                OrderId = order.Id,
+                ProductId = product.Id,
+                Quantity = draft.Quantity,
+                UnitPriceAtSale = product.Price,
+                Status = OrderItemStatus.Active,
+                CreatedAt = now
+            };
+            _db.OrderItems.Add(newItem);
+            order.Items.Add(newItem);
+
+            if (product.TrackStock)
+            {
+                var newStock = product.StockQuantity - draft.Quantity;
+                product.StockQuantity = newStock;
+                _db.StockMovements.Add(new StockMovement
+                {
+                    ProductId = product.Id,
+                    ChangeQuantity = -draft.Quantity,
+                    Reason = StockReason.OrderSale,
+                    ResultingStock = newStock,
+                    RelatedOrderItem = newItem,
+                    CreatedAt = now
+                });
+            }
+        }
+
         // 1) Cancel items
         foreach (var itemId in request.CancelItemIds ?? new List<int>())
         {
