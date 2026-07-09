@@ -8,12 +8,10 @@ namespace piGOOrderTrack.UI.Services;
 public class OrderService : IOrderService
 {
     private readonly ApplicationDbContext _db;
-    private readonly IStatisticsService _statisticsService;
 
-    public OrderService(ApplicationDbContext db, IStatisticsService statisticsService)
+    public OrderService(ApplicationDbContext db)
     {
         _db = db;
-        _statisticsService = statisticsService;
     }
 
     public async Task<OrderDetailsDto?> GetOrderAsync(int orderId)
@@ -375,8 +373,6 @@ public class OrderService : IOrderService
 
     public async Task<List<ProductPickerGroupDto>> GetProductPickerAsync()
     {
-        var topProductIds = await _statisticsService.GetTopProductIdsAsync(12);
-
         var products = await _db.Products
             .AsNoTracking()
             .Include(p => p.Category)
@@ -385,18 +381,16 @@ public class OrderService : IOrderService
 
         var groups = new List<ProductPickerGroupDto>();
 
-        if (topProductIds.Count > 0)
-        {
-            var favorites = products
-                .Where(p => topProductIds.Contains(p.Id))
-                .OrderBy(p => topProductIds.IndexOf(p.Id))
-                .Select(ToPickerItem)
-                .ToList();
+        // "★ Favoriler" = manually starred products (IsStarred), not best-sellers.
+        var favorites = products
+            .Where(p => p.IsStarred)
+            .OrderBy(p => p.Name)
+            .Select(ToPickerItem)
+            .ToList();
 
-            if (favorites.Count > 0)
-            {
-                groups.Add(new ProductPickerGroupDto { GroupName = "Favoriler", Products = favorites });
-            }
+        if (favorites.Count > 0)
+        {
+            groups.Add(new ProductPickerGroupDto { GroupName = "★ Favoriler", Products = favorites });
         }
 
         foreach (var categoryGroup in products.GroupBy(p => p.Category.Name).OrderBy(g => g.Key))
@@ -441,6 +435,247 @@ public class OrderService : IOrderService
                 }).ToList()
             })
             .ToList();
+    }
+
+    public async Task<OrderServiceResult> SaveDraftAsync(int tableId, string? name, List<DraftItemDto> items)
+    {
+        if (items is null || items.Count == 0)
+        {
+            return OrderServiceResult.Fail("Kaydedilecek ürün yok.");
+        }
+
+        if (items.Any(i => i.Quantity < 1))
+        {
+            return OrderServiceResult.Fail("Adet en az 1 olmalıdır.");
+        }
+
+        var table = await _db.Tables.FirstOrDefaultAsync(t => t.Id == tableId);
+        if (table is null)
+        {
+            return OrderServiceResult.Fail("Masa bulunamadı.");
+        }
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+
+        var order = await _db.Orders.FirstOrDefaultAsync(o => o.TableId == tableId && o.Status == OrderStatus.Open);
+        var now = DateTime.UtcNow;
+
+        if (order is null)
+        {
+            order = new Order
+            {
+                TableId = tableId,
+                Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim(),
+                Status = OrderStatus.Open,
+                OpenedAt = now
+            };
+            _db.Orders.Add(order);
+        }
+
+        var productIds = items.Select(i => i.ProductId).Distinct().ToList();
+        var products = await _db.Products.Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+
+        foreach (var draft in items)
+        {
+            if (!products.TryGetValue(draft.ProductId, out var product))
+            {
+                return OrderServiceResult.Fail("Ürün bulunamadı.");
+            }
+
+            if (product.TrackStock && draft.Quantity > product.StockQuantity)
+            {
+                return OrderServiceResult.Fail($"'{product.Name}' için yetersiz stok. Kalan stok: {product.StockQuantity}.");
+            }
+
+            var item = new OrderItem
+            {
+                Order = order,
+                ProductId = product.Id,
+                Quantity = draft.Quantity,
+                UnitPriceAtSale = product.Price,
+                Status = OrderItemStatus.Active,
+                CreatedAt = now
+            };
+            _db.OrderItems.Add(item);
+
+            if (product.TrackStock)
+            {
+                var newStock = product.StockQuantity - draft.Quantity;
+                product.StockQuantity = newStock;
+                _db.StockMovements.Add(new StockMovement
+                {
+                    ProductId = product.Id,
+                    ChangeQuantity = -draft.Quantity,
+                    Reason = StockReason.OrderSale,
+                    ResultingStock = newStock,
+                    RelatedOrderItem = item,
+                    CreatedAt = now
+                });
+            }
+        }
+
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        return OrderServiceResult.Ok((await GetOrderAsync(order.Id))!);
+    }
+
+    public async Task<List<ClosedOrderListItemDto>> GetClosedOrdersAsync(DateTime from, DateTime to)
+    {
+        var editThreshold = DateTime.UtcNow.AddDays(-7);
+
+        return await _db.Orders
+            .AsNoTracking()
+            .IgnoreQueryFilters()
+            .Where(o => o.Status == OrderStatus.Closed && o.ClosedAt >= from && o.ClosedAt <= to)
+            .OrderByDescending(o => o.ClosedAt)
+            .Select(o => new ClosedOrderListItemDto
+            {
+                Id = o.Id,
+                Name = o.Name,
+                TableName = o.Table.Name,
+                ClosedAt = o.ClosedAt!.Value,
+                LastEditedAt = o.LastEditedAt,
+                TotalAmount = o.Items
+                    .Where(i => i.Status == OrderItemStatus.Active)
+                    .Sum(i => (decimal?)(i.Quantity * i.UnitPriceAtSale)) ?? 0m,
+                PaymentMethods = o.Payments
+                    .Select(p => p.PaymentMethod.Name)
+                    .Distinct()
+                    .ToList(),
+                IsEditable = o.ClosedAt >= editThreshold
+            })
+            .ToListAsync();
+    }
+
+    public async Task<OrderServiceResult> SaveClosedOrderEditAsync(ClosedOrderEditRequest request)
+    {
+        var order = await _db.Orders
+            .IgnoreQueryFilters()
+            .Include(o => o.Items).ThenInclude(i => i.Product)
+            .Include(o => o.Payments)
+            .FirstOrDefaultAsync(o => o.Id == request.OrderId);
+
+        if (order is null)
+        {
+            return OrderServiceResult.Fail("Sipariş bulunamadı.");
+        }
+
+        if (order.Status != OrderStatus.Closed)
+        {
+            return OrderServiceResult.Fail("Sadece kapalı siparişler düzeltilebilir.");
+        }
+
+        if (order.ClosedAt < DateTime.UtcNow.AddDays(-7))
+        {
+            return OrderServiceResult.Fail("Yalnızca son 7 gün içinde kapatılan siparişler düzenlenebilir.");
+        }
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        var now = DateTime.UtcNow;
+
+        // 1) Cancel items
+        foreach (var itemId in request.CancelItemIds ?? new List<int>())
+        {
+            var item = order.Items.FirstOrDefault(i => i.Id == itemId);
+            if (item is null)
+            {
+                return OrderServiceResult.Fail("İptal edilecek kalem bulunamadı.");
+            }
+
+            if (item.Status != OrderItemStatus.Active)
+            {
+                continue;
+            }
+
+            item.Status = OrderItemStatus.Cancelled;
+            item.CancelledAt = now;
+
+            if (item.Product.TrackStock)
+            {
+                var newStock = item.Product.StockQuantity + item.Quantity;
+                item.Product.StockQuantity = newStock;
+                _db.StockMovements.Add(new StockMovement
+                {
+                    ProductId = item.ProductId,
+                    ChangeQuantity = item.Quantity,
+                    Reason = StockReason.OrderCancelRestore,
+                    ResultingStock = newStock,
+                    RelatedOrderItemId = item.Id,
+                    CreatedAt = now
+                });
+            }
+        }
+
+        // 2) Remove payments
+        foreach (var paymentId in request.RemovePaymentIds ?? new List<int>())
+        {
+            var payment = order.Payments.FirstOrDefault(p => p.Id == paymentId);
+            if (payment is null)
+            {
+                return OrderServiceResult.Fail("Silinecek ödeme bulunamadı.");
+            }
+
+            _db.Payments.Remove(payment);
+            order.Payments.Remove(payment);
+        }
+
+        // 3) Change payment methods
+        var validMethodIds = await _db.PaymentMethods.IgnoreQueryFilters().Select(pm => pm.Id).ToListAsync();
+        foreach (var change in request.ChangePaymentMethods ?? new List<ChangePaymentMethodDto>())
+        {
+            var payment = order.Payments.FirstOrDefault(p => p.Id == change.PaymentId);
+            if (payment is null)
+            {
+                return OrderServiceResult.Fail("Yöntemi değiştirilecek ödeme bulunamadı.");
+            }
+
+            if (!validMethodIds.Contains(change.PaymentMethodId))
+            {
+                return OrderServiceResult.Fail("Ödeme yöntemi bulunamadı.");
+            }
+
+            payment.PaymentMethodId = change.PaymentMethodId;
+        }
+
+        // 4) Add payments
+        foreach (var add in request.AddPayments ?? new List<AddPaymentDraftDto>())
+        {
+            if (add.Amount <= 0)
+            {
+                return OrderServiceResult.Fail("Ödeme tutarı 0'dan büyük olmalıdır.");
+            }
+
+            if (!validMethodIds.Contains(add.PaymentMethodId))
+            {
+                return OrderServiceResult.Fail("Ödeme yöntemi bulunamadı.");
+            }
+
+            var payment = new Payment
+            {
+                OrderId = order.Id,
+                PaymentMethodId = add.PaymentMethodId,
+                Amount = add.Amount,
+                PaidAt = now
+            };
+            _db.Payments.Add(payment);
+            order.Payments.Add(payment);
+        }
+
+        // Final invariant: order stays Closed, so PaidAmount must equal TotalAmount (§5.4 + §5.5).
+        var totalAmount = order.Items.Where(i => i.Status == OrderItemStatus.Active).Sum(i => i.Quantity * i.UnitPriceAtSale);
+        var paidAmount = order.Payments.Sum(p => p.Amount);
+
+        if (paidAmount != totalAmount)
+        {
+            return OrderServiceResult.Fail($"Düzeltme sonunda Ödenen ({paidAmount:N2} ₺) Toplam'a ({totalAmount:N2} ₺) eşit olmalıdır.");
+        }
+
+        order.LastEditedAt = now;
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        return OrderServiceResult.Ok((await GetOrderAsync(order.Id))!);
     }
 
     private static ProductPickerItemDto ToPickerItem(Product p) => new()

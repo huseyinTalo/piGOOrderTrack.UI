@@ -12,14 +12,6 @@
 
 <div class="row g-2 mb-3 align-items-end flex-wrap">
     <div class="col-auto">
-        <label class="form-label mb-1">Izgara</label>
-        <select id="snapSelect" class="form-select form-select-sm" style="width:90px;">
-            <option value="1">1 px</option>
-            <option value="5" selected>5 px</option>
-            <option value="10">10 px</option>
-        </select>
-    </div>
-    <div class="col-auto">
         <div class="card p-2">
             <strong class="d-block mb-1" style="font-size:.85rem;">Yeni Bölge</strong>
             <div class="d-flex gap-1 flex-wrap">
@@ -68,11 +60,13 @@
 </div>
 
 <style>
+/* Grid step is a fixed 1px (both visual grid and snap) — a 1px grid has no visible pattern. */
 .region-container {
-    background-image: radial-gradient(circle, #adb5bd 1px, transparent 1px);
-    background-size: 5px 5px;
+    background: #f1f3f5;
     box-sizing: content-box;
 }
+.edit-region-wrap { overflow: hidden; }
+.edit-region-scale { transform-origin: top left; display: inline-block; }
 .plan-table {
     position: absolute;
     display: flex;
@@ -125,23 +119,22 @@ let regions = [];
 let tables = [];
 let selectedId = null;
 
-function snapSize() {
-    return parseInt(document.getElementById('snapSelect').value, 10) || 5;
+// Fixed 1px grid: snapping to 1px == rounding to integers in LOGICAL coordinates.
+// Snap origin is the container's top-left (0,0), matching the grid background.
+const GRID = 1;
+
+function snap(v) {
+    return Math.round(v / GRID) * GRID;
 }
 
-function snap(v, grid) {
-    return Math.round(v / grid) * grid;
+// Current render scale of a region container (screen px per logical px).
+function regionScale(regionId) {
+    const region = regions.find(r => r.id === regionId);
+    return (region && region._scale) || 1;
 }
 
 function escHtml(s) {
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-function updateGridBackground() {
-    const g = snapSize();
-    document.querySelectorAll('.region-container').forEach(c => {
-        c.style.backgroundSize = `${g}px ${g}px`;
-    });
 }
 
 // ─── Seat dots ────────────────────────────────────────────────────────────────
@@ -224,8 +217,10 @@ function renderRegionCard(region) {
                     <button class="btn btn-sm btn-outline-danger py-0 delete-region-btn">Sil</button>
                 </div>
             </div>
-            <div class="p-0" style="overflow:auto;">
-                <div id="region-cont-${region.id}" class="region-container" style="position:relative;"></div>
+            <div class="p-1 edit-region-wrap">
+                <div class="edit-region-scale" id="region-scale-${region.id}">
+                    <div id="region-cont-${region.id}" class="region-container" style="position:relative;"></div>
+                </div>
             </div>
         `;
 
@@ -243,9 +238,24 @@ function renderRegionCard(region) {
     const cont = document.getElementById(`region-cont-${region.id}`);
     cont.style.width = region.gridWidth + 'px';
     cont.style.height = region.gridHeight + 'px';
-    const g = snapSize();
-    cont.style.backgroundSize = `${g}px ${g}px`;
+    scaleEditRegion(region);
 }
+
+// Responsive: fit the region grid to the card width, preserving aspect ratio.
+// Positions stay in LOGICAL units; only the visual rendering is scaled.
+function scaleEditRegion(region) {
+    const scaleEl = document.getElementById(`region-scale-${region.id}`);
+    if (!scaleEl) return;
+    const wrap = scaleEl.closest('.edit-region-wrap');
+    const availW = (wrap.clientWidth || (window.innerWidth - 32)) - 8;
+    const s = Math.min(1, availW / region.gridWidth);
+    region._scale = s;
+    scaleEl.style.transform = `scale(${s})`;
+    scaleEl.style.width = Math.round(region.gridWidth * s) + 'px';
+    scaleEl.style.height = Math.round(region.gridHeight * s) + 'px';
+}
+
+window.addEventListener('resize', () => regions.forEach(scaleEditRegion));
 
 // ─── Table rendering ──────────────────────────────────────────────────────────
 
@@ -296,19 +306,22 @@ function attachInteract(el) {
         .draggable({
             listeners: {
                 move(event) {
-                    const grid = snapSize();
                     const t = tables.find(t => t.id === Number(event.target.dataset.id));
                     if (!t) return;
                     const region = regions.find(r => r.id === t.regionId);
                     const maxX = region ? Math.max(0, region.gridWidth - t.width) : 9999;
                     const maxY = region ? Math.max(0, region.gridHeight - t.height) : 9999;
 
-                    // drift-free: absolute from offsetLeft/Top + delta
-                    const rawX = event.target.offsetLeft + event.dx;
-                    const rawY = event.target.offsetTop + event.dy;
+                    // Drift-free under CSS scale: convert the pointer delta from screen
+                    // to LOGICAL space (divide by scale), add to the logical left/top
+                    // (offsetLeft/Top is unaffected by transform), snap to the 1px grid,
+                    // round to integer, and assign left/top directly.
+                    const s = regionScale(t.regionId);
+                    const rawX = event.target.offsetLeft + event.dx / s;
+                    const rawY = event.target.offsetTop + event.dy / s;
 
-                    t.posX = Math.round(Math.max(0, Math.min(maxX, snap(rawX, grid))));
-                    t.posY = Math.round(Math.max(0, Math.min(maxY, snap(rawY, grid))));
+                    t.posX = Math.round(Math.max(0, Math.min(maxX, snap(rawX))));
+                    t.posY = Math.round(Math.max(0, Math.min(maxY, snap(rawY))));
 
                     event.target.style.left = t.posX + 'px';
                     event.target.style.top = t.posY + 'px';
@@ -320,11 +333,14 @@ function attachInteract(el) {
             edges: { right: true, bottom: true, bottomRight: '.resize-handle' },
             listeners: {
                 move(event) {
-                    const grid = snapSize();
                     const t = tables.find(t => t.id === Number(event.target.dataset.id));
                     if (!t) return;
-                    t.width = Math.round(Math.max(40, snap(event.rect.width, grid)));
-                    t.height = Math.round(Math.max(40, snap(event.rect.height, grid)));
+                    // Same scale compensation for resize: grow by the logical delta.
+                    const s = regionScale(t.regionId);
+                    const dw = (event.dx ?? 0) / s;
+                    const dh = (event.dy ?? 0) / s;
+                    t.width = Math.round(Math.max(40, snap(event.target.offsetWidth + dw)));
+                    t.height = Math.round(Math.max(40, snap(event.target.offsetHeight + dh)));
                     event.target.style.width = t.width + 'px';
                     event.target.style.height = t.height + 'px';
                     updateSeatDots(event.target, t);
@@ -513,10 +529,6 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
         alert(e.message || 'Kaydedilemedi.');
     }
 });
-
-// ─── Snap selector ────────────────────────────────────────────────────────────
-
-document.getElementById('snapSelect').addEventListener('change', updateGridBackground);
 
 // ─── Load ─────────────────────────────────────────────────────────────────────
 

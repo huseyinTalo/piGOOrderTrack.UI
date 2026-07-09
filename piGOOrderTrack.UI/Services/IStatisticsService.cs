@@ -5,12 +5,11 @@ namespace piGOOrderTrack.UI.Services;
 public interface IStatisticsService
 {
     /// <summary>
-    /// Top-selling product ids by total Active OrderItem quantity (all-time), excluding soft-deleted products.
-    /// Powers both the order screen's "Favorites" group and the dashboard's best-sellers chart (§6.5).
+    /// Card-based summary for [fromUtc, toUtc): revenue (Active items by CreatedAt),
+    /// collected payments (by PaidAt), uncollected = revenue - collected, and per-method breakdown.
     /// </summary>
-    Task<List<int>> GetTopProductIdsAsync(int count);
+    Task<StatsSummaryDto> GetSummaryAsync(DateTime fromUtc, DateTime toUtc);
 
-    Task<List<CategoryOptionDto>> GetCategoryOptionsAsync();
-
-    Task<DashboardDto> GetDashboardAsync(StatisticsFilterRequest filter);
+    /// <summary>Product sales report for [fromUtc, toUtc): quantity + revenue per product (Active items by CreatedAt).</summary>
+    Task<List<ProductSalesRowDto>> GetProductSalesAsync(DateTime fromUtc, DateTime toUtc);
 }

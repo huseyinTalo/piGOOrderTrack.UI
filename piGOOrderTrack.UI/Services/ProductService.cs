@@ -28,9 +28,24 @@ public class ProductService : IProductService
                 Price = p.Price,
                 CategoryName = p.Category.Name,
                 TrackStock = p.TrackStock,
-                StockQuantity = p.StockQuantity
+                StockQuantity = p.StockQuantity,
+                IsStarred = p.IsStarred
             })
             .ToListAsync();
+    }
+
+    public async Task<bool?> ToggleStarAsync(int id)
+    {
+        var product = await _db.Products.FirstOrDefaultAsync(p => p.Id == id);
+        if (product is null)
+        {
+            return null;
+        }
+
+        product.IsStarred = !product.IsStarred;
+        product.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return product.IsStarred;
     }
 
     public async Task<ProductFormViewModel?> GetForEditAsync(int id)

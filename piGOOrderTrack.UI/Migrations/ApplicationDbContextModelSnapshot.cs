@@ -257,6 +257,9 @@ namespace piGOOrderTrack.UI.Migrations
                     b.Property<DateTime?>("ClosedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("LastEditedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<int?>("MergedIntoOrderId")
                         .HasColumnType("int");
 
@@ -399,6 +402,11 @@ namespace piGOOrderTrack.UI.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsStarred")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -432,6 +440,16 @@ namespace piGOOrderTrack.UI.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<double>("GridHeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("float")
+                        .HasDefaultValue(400.0);
+
+                    b.Property<double>("GridWidth")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("float")
+                        .HasDefaultValue(600.0);
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");

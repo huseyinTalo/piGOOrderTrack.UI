@@ -46,3 +46,37 @@ public class CloseOrderRequest
 {
     public int OrderId { get; set; }
 }
+
+public class SaveDraftRequest
+{
+    public int TableId { get; set; }
+    public string? Name { get; set; }
+    public List<DraftItemDto> Items { get; set; } = new();
+}
+
+public class DraftItemDto
+{
+    public int ProductId { get; set; }
+    public int Quantity { get; set; } = 1;
+}
+
+public class ClosedOrderEditRequest
+{
+    public int OrderId { get; set; }
+    public List<int>? CancelItemIds { get; set; }
+    public List<int>? RemovePaymentIds { get; set; }
+    public List<ChangePaymentMethodDto>? ChangePaymentMethods { get; set; }
+    public List<AddPaymentDraftDto>? AddPayments { get; set; }
+}
+
+public class ChangePaymentMethodDto
+{
+    public int PaymentId { get; set; }
+    public int PaymentMethodId { get; set; }
+}
+
+public class AddPaymentDraftDto
+{
+    public int PaymentMethodId { get; set; }
+    public decimal Amount { get; set; }
+}

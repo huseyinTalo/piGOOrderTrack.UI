@@ -9,6 +9,7 @@ public class Order
     public int? MergedIntoOrderId { get; set; }
     public DateTime OpenedAt { get; set; }
     public DateTime? ClosedAt { get; set; }
+    public DateTime? LastEditedAt { get; set; }   // audit stamp for post-close back-office edits
 
     public Table Table { get; set; } = null!;
     public Order? MergedIntoOrder { get; set; }

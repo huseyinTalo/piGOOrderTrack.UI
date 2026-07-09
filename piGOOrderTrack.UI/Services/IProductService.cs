@@ -11,4 +11,7 @@ public interface IProductService
     Task CreateAsync(ProductFormViewModel model);
     Task<bool> UpdateAsync(ProductFormViewModel model);
     Task<bool> SoftDeleteAsync(int id);
+
+    /// <summary>Toggles IsStarred; returns the new value or null if the product doesn't exist.</summary>
+    Task<bool?> ToggleStarAsync(int id);
 }

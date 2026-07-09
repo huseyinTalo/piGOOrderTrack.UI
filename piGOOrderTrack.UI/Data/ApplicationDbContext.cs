@@ -33,6 +33,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<Product>(entity =>
         {
             entity.Property(e => e.Price).HasColumnType("decimal(18,2)");
+            entity.Property(e => e.IsStarred).HasDefaultValue(false);
             entity.HasQueryFilter(e => !e.IsDeleted);
             entity.HasIndex(e => e.CategoryId);
             entity.HasOne(e => e.Category)
