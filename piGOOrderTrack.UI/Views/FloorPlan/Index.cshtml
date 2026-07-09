@@ -24,6 +24,8 @@
     </div>
 </div>
 
+<!-- Regions as tabs: one region grid visible at a time -->
+<ul class="nav nav-tabs" id="editRegionTabs"></ul>
 <div id="regionsArea"></div>
 
 <div id="editPanel" class="card mt-3" style="display:none; max-width:420px; position:sticky; bottom:16px;">
@@ -118,6 +120,7 @@
 let regions = [];
 let tables = [];
 let selectedId = null;
+let activeRegionId = null;
 
 // Fixed 1px grid: snapping to 1px == rounding to integers in LOGICAL coordinates.
 // Snap origin is the container's top-left (0,0), matching the grid background.
@@ -188,6 +191,41 @@ function renderAllRegions() {
         if (!regions.find(r => r.id === parseInt(card.dataset.regionCard))) card.remove();
     });
     regions.forEach(renderRegionCard);
+    renderRegionTabs();
+}
+
+// Regions render as nav-tabs; only the active region's grid is visible.
+function renderRegionTabs() {
+    const tabs = document.getElementById('editRegionTabs');
+    tabs.innerHTML = '';
+
+    if (regions.length && !regions.find(r => r.id === activeRegionId)) {
+        activeRegionId = regions[0].id;
+    }
+
+    regions.forEach(region => {
+        const li = document.createElement('li');
+        li.className = 'nav-item';
+        const a = document.createElement('a');
+        a.href = '#';
+        a.className = 'nav-link' + (region.id === activeRegionId ? ' active' : '');
+        a.textContent = region.name;
+        a.addEventListener('click', e => {
+            e.preventDefault();
+            activeRegionId = region.id;
+            renderRegionTabs();
+        });
+        li.appendChild(a);
+        tabs.appendChild(li);
+    });
+
+    regions.forEach(region => {
+        const card = document.getElementById(`region-card-${region.id}`);
+        if (!card) return;
+        const isActive = region.id === activeRegionId;
+        card.style.display = isActive ? '' : 'none';
+        if (isActive) scaleEditRegion(region);   // recompute: hidden cards report width 0
+    });
 }
 
 function renderRegionCard(region) {
@@ -388,6 +426,7 @@ async function promptRenameRegion(id) {
         await postJson('/FloorPlan/RenameRegion', { regionId: id, name: name.trim() });
         region.name = name.trim();
         renderRegionCard(region);
+        renderRegionTabs();
     } catch (e) {
         alert(e.message || 'Yeniden adlandırılamadı.');
     }
@@ -416,6 +455,7 @@ async function deleteRegion(id) {
         regions = regions.filter(r => r.id !== id);
         const card = document.getElementById(`region-card-${id}`);
         if (card) card.remove();
+        renderRegionTabs();
     } catch (e) {
         alert(e.message || 'Bölge silinemedi.');
     }
@@ -502,6 +542,8 @@ document.getElementById('addRegionBtn').addEventListener('click', async () => {
         const r = await postJson('/FloorPlan/CreateRegion', { name, gridWidth, gridHeight });
         regions.push(r);
         renderRegionCard(r);
+        activeRegionId = r.id;           // switch to the new region's tab
+        renderRegionTabs();
         document.getElementById('newRegionName').value = '';
     } catch (e) {
         alert(e.message || 'Bölge eklenemedi.');

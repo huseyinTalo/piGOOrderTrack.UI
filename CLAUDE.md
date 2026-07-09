@@ -260,10 +260,16 @@ Each product has a `TrackStock` flag, toggled by a **separate button/toggle** on
 - Stock is independent of payments and of order closing; it changes at item add (decrement) and item cancel (restore) time only, consistent with the order-time basis in §6.
 
 ### 5.13 Draft-based order entry (no order until Save)
-Order entry happens in a **Bootstrap 5 modal** on the live floor plan (§14), not on a separate page. Products tapped in the card-based picker accumulate in a **client-side draft**; **nothing is written** to the database until **Kaydet (Save)**. On Save (single transaction): if the table has no Open order, create `Order(Open)` + all draft items; if it has one, append the items to it. Stock decrement + `OrderSale` movements happen server-side at Save time, and all §5 invariants are re-validated there. Closing the modal without saving writes nothing. Once an order exists, payments (add/remove), item cancel, name edit and Close run in the same modal via the existing AJAX endpoints and **persist immediately** (they are not drafted).
+Order entry happens in a **Bootstrap 5 modal** on the live floor plan (§14), not on a separate page. The modal has three parts:
+
+1. **Product picker** — products as cards, **categories as separate nav-tabs**; the **default tab is "★ Favoriler"** (starred products, §5.11). Tapping a card adds to the draft (with quantity).
+2. **Order summary** — added items shown **grouped by product** (e.g. "Çay ×3 — 90 ₺"). Display grouping only — no group expansion. Summary rows are **selectable** purely to prefill the payment amount (see 3).
+3. **Payment** — payment methods as **cards** (active methods only), a **"Tamamını Öde"** button that fills the amount box with the remaining total, and selected summary rows prefill the amount with their sum. **Amount prefill is convenience only** — which item was paid is never recorded; the §5.3 amount-based payment model is unchanged (no item↔payment link).
+
+Products tapped in the picker accumulate in a **client-side draft**; **nothing is written** to the database until **Kaydet (Save)**. On Save (single transaction): if the table has no Open order, create `Order(Open)` + all draft items; if it has one, append the items to it. Stock decrement + `OrderSale` movements happen server-side at Save time, and all §5 invariants are re-validated there. Closing the modal without saving writes nothing. Once an order exists, payments (add/remove), item cancel, name edit and Close run in the same modal via the existing AJAX endpoints and **persist immediately** (they are not drafted).
 
 ### 5.14 Editing closed orders (7-day back-office correction window)
-A **closed-orders list** page shows Closed orders (close time `dd/MM/yyyy HH:mm`, table, total, payment methods used). A Closed order whose `ClosedAt` is within the **last 7 days** can be **corrected** in a Bootstrap 5 modal: change payments (add / remove / change method) and cancel items. Older orders are **read-only**.
+A **closed-orders list** page shows Closed orders (close time `dd/MM/yyyy HH:mm`, table, total, payment methods used); clicking a row opens the correction modal. **The correction modal is the SAME component as the order modal (§5.13)** — same picker/summary/payment layout — but in closed-edit mode: item **add** and **cancel** plus payment add/remove/**method change** are all drafted client-side. Only orders whose `ClosedAt` is within the **last 7 days** are editable; older orders open **read-only**.
 
 - Edits are drafted client-side and applied in **one transaction** on Save.
 - A correction **does not re-occupy the table** and never creates a second Open order — the order **stays `Closed`**.
@@ -299,8 +305,14 @@ An optional **date + time range** (from/to) can replace the default business-day
 ### 6.5 Product sales report
 A separate statistic: for a selected date range, a **table** of which product sold how much — columns: **product, category, quantity sold, revenue**. Based on `OrderItem.CreatedAt`, Active items only. Its default window is also the 06:00→03:00 business day and can be changed.
 
+- **Category filter:** all categories or one selected category (server-side `categoryId` filter on `Product.CategoryId`).
+- **Sorting:** the quantity and revenue columns are sortable, descending ↔ ascending (client-side toggle).
+
 ### 6.6 Date/time display format (app-wide)
-All displayed dates use **`dd/MM/yyyy`** and times **`HH:mm`** (seconds are irrelevant). Use the shared helpers (`DateDisplay` in C#, `formatDate`/`formatTime`/`formatDateTime` in `site.js`). Display-only — stored `DateTime` values are untouched.
+**One format everywhere** — display AND all date-picker inputs: **`dd/MM/yyyy HH:mm`** (no seconds). Use the shared helpers (`DateDisplay` in C#, `formatDate`/`formatTime`/`formatDateTime` in `site.js`). Display-only — stored `DateTime` values are untouched. **Single exception:** the table occupancy timer (§14.3) shows an elapsed duration as `HH:mm`.
+
+### 6.7 Date inputs default-filled
+On every statistics/report screen and the closed-orders list, the from/to date-time inputs are **pre-filled client-side at page load** (never empty): stats screens with the current business-day window start → now; the closed-orders list with the last 7 days → now.
 
 ---
 
@@ -393,12 +405,12 @@ The **order screen's product-picker** is fed by a JSON endpoint (e.g. on `Orders
 - **Category management:** simple CRUD list. At least one category must exist before products can be added.
 - **Product create/edit:** required **category** dropdown; a **separate "Track stock" toggle/button** — when ON, reveal an initial **stock quantity** input; when OFF, stock is hidden entirely.
 - **Product details view:** for stock-tracked products, a **stock tracking** section showing current quantity, a **manual adjust/restock** control, and the **movement history** (date, reason, change, resulting stock). Non-tracked products show no stock section.
-- **Tables view = live floor plan (§14):** the default landing page; per-region plan panels, color-coded free vs occupied tables with seat dots. Tapping a table opens the **order modal** (no separate page).
-- **Order modal (Bootstrap 5, on the live floor plan):** product picker rendered as **cards grouped by category** with a leading **"★ Favoriler"** group of starred products (§5.11); tapping a card adds it to a **client-side draft** (with quantity) → running draft total; **nothing persists until Kaydet** (§5.13). For stock-tracked products show available stock and block when insufficient (§5.12). Once the order exists: edit order **name**, per-item **Cancel**, add/remove payments (amount + method) → **Total / Paid / Remaining**, and a **Close** button disabled until `Remaining == 0` (§5.5) — these persist immediately via **AJAX (`fetch` → JSON endpoints)**, no full page reloads. (Transfer/merge per §5.10 remains available via the order endpoints.)
+- **Tables view = live floor plan (§14):** the default landing page; **regions as tabs**, color-coded free vs occupied tables with seat dots and a live **occupancy timer (HH:mm)** on occupied tables. Tapping a table opens the **order modal** (no separate page).
+- **Order modal (Bootstrap 5, shared component §5.13/§5.14):** product picker as **cards with category nav-tabs, "★ Favoriler" default tab** (§5.11); tapping a card adds to a **client-side draft** — **nothing persists until Kaydet**. **Order summary grouped by product** ("Çay ×3 — 90 ₺"), rows selectable to prefill the payment amount. **Payment methods as cards** + **"Tamamını Öde"**. For stock-tracked products show available stock and block when insufficient (§5.12). Once the order exists: name edit, group-level item cancel, add/remove payments → **Total / Paid / Remaining**, and a **Close** button disabled until `Remaining == 0` (§5.5) — these persist immediately via **AJAX**, no full page reloads. (Transfer/merge per §5.10 remains available via the order endpoints.) The same component drives closed-order corrections (§5.14).
 - **Product list:** an AJAX **star toggle** per row to mark/unmark Favorites (§5.11).
-- **Closed orders page:** list + 7-day correction modal per §5.14.
-- **Statistics page:** card-based summary + product sales report per §6 (no charts).
-- **Date/time display:** `dd/MM/yyyy HH:mm` everywhere (§6.6).
+- **Closed orders page:** list; clicking a row opens the shared order modal in 7-day correction mode per §5.14.
+- **Statistics page:** card-based summary + product sales report with **category filter + sortable columns** per §6 (no charts).
+- **Date/time:** one format everywhere, `dd/MM/yyyy HH:mm` (§6.6); date inputs default-filled on load (§6.7).
 - **SweetAlert2** for delete/cancel/transfer/close/stock-adjust confirmations (optional, lightweight).
 - **Currency:** Turkish Lira `₺`, two decimals, tax-free. Format consistently (e.g. `120,00 ₺`).
 - Keep pages light; paginate long product/order lists.
@@ -453,11 +465,15 @@ DOM-based (no canvas): each table is an absolutely positioned `<div>` inside its
 - `Region.GridWidth` / `GridHeight` (defaults 600×400) — each region renders its **own grid container**.
 - `Table.PosX/PosY` — **logical coordinates relative to the owning region's container** (not a shared plan); `Width/Height/Rotation`, `Shape` (`Rectangle=0, Circle=1`), `Seats` (nullable).
 
-### 14.2 Single editor page (`FloorPlan/Index`)
+### 14.2 Single editor page (`FloorPlan/Index`) — regions as TABS
 Region add/rename/resize/delete **and** table add/edit/delete **and** drag/resize layout all live on **one page**; every operation goes through the AJAX→JSON pattern (`FloorPlanController` → `FloorPlanService`). There are no separate Region/Table CRUD pages or controllers. Inter-region moves via the region dropdown in the table edit panel. Layout changes batch-save via `SaveLayout` (server clamps positions/sizes to the region's grid bounds).
 
+**Regions render as Bootstrap 5 nav-tabs on EVERY page that shows the plan (editor AND live view)** — not stacked panels. One region grid is visible at a time; adding a region adds a tab (and activates it). Each region grid stays responsive per §14.6.
+
 ### 14.3 Live view (`FloorPlan/Live`) — default landing page
-Per-region panels; free/occupied color coding; tapping a table opens the **order modal** (§5.13). Occupancy refreshes after save/close.
+Region tabs (§14.2); free/occupied color coding; tapping a table opens the **order modal** (§5.13). Occupancy refreshes after save/close.
+
+**Occupancy timer:** every occupied table shows a live client-side counter of the time elapsed since `Order.OpenedAt`, displayed as a duration in **HH:mm** (the one exception to §6.6's date format — it's a duration, not a timestamp). The server sends `OpenedAt` (UTC) in the floor-plan data; JS computes and ticks the elapsed time.
 
 ### 14.4 Seat visualization
 `Seats` renders as small **dots on the table shape's perimeter** in BOTH editor and live view — rectangles distribute dots along the four edges (perimeter walk), circles place them around the circumference (trigonometry). The order modal header shows a seat-count badge.

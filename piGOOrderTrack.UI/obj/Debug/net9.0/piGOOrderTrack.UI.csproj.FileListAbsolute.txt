@@ -383,7 +383,6 @@ C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderT
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/scopedcss/projectbundle/piGOOrderTrack.UI.bundle.scp.css
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/compressed/qto02d50yv-{0}-rza7n7r2b0-rza7n7r2b0.gz
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/compressed/714yco4vlu-{0}-61n19gt1b8-61n19gt1b8.gz
-/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/compressed/ja1wymj2f4-{0}-sk53ncnodn-sk53ncnodn.gz
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/compressed/at0mlkyv68-{0}-bqjiyaj88i-bqjiyaj88i.gz
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/compressed/n1jvlelug2-{0}-c2jlpeoesf-c2jlpeoesf.gz
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/compressed/1gry8rwfyo-{0}-erw9l3u2r3-erw9l3u2r3.gz
@@ -458,3 +457,5 @@ C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderT
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/piGOOrderTrack.UI.pdb
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/piGOOrderTrack.UI.genruntimeconfig.cache
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/ref/piGOOrderTrack.UI.dll
+/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/compressed/btgn9eew3r-{0}-10vufr8e5u-10vufr8e5u.gz
+/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/compressed/ja1wymj2f4-{0}-u99uz8tbxu-u99uz8tbxu.gz

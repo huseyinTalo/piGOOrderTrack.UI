@@ -13,7 +13,9 @@ System.Globalization.CultureInfo.DefaultThreadCurrentCulture = defaultCulture;
 System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = defaultCulture;
 
 // Add services to the container.
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews()
+    .AddJsonOptions(options =>
+        options.JsonSerializerOptions.Converters.Add(new piGOOrderTrack.UI.Models.UtcDateTimeConverter()));
 
 builder.Services.Configure<Microsoft.AspNetCore.Builder.RequestLocalizationOptions>(options =>
 {

@@ -17,10 +17,10 @@
     </div>
 </div>
 
-<p class="text-muted small">Yalnızca son 7 gün içinde kapatılan siparişler düzenlenebilir; daha eskiler salt-okunurdur. Düzenleme masayı yeniden işgal etmez.</p>
+<p class="text-muted small">Yalnızca son 7 gün içinde kapatılan siparişler düzenlenebilir; daha eskiler salt-okunurdur. Düzenleme masayı yeniden işgal etmez. Bir satıra tıklayarak siparişi açın.</p>
 
 <div class="table-responsive">
-    <table class="table table-striped table-sm align-middle">
+    <table class="table table-striped table-sm table-hover align-middle">
         <thead>
             <tr>
                 <th>Kapanış</th>
@@ -37,64 +37,15 @@
     </table>
 </div>
 
-<!-- ─── Edit modal ───────────────────────────────────────────────────────── -->
-<div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header py-2">
-                <h5 class="modal-title">Sipariş Düzelt — <span id="emTable"></span></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
-            </div>
-            <div class="modal-body">
-                <h6>Kalemler</h6>
-                <div class="table-responsive">
-                    <table class="table table-sm">
-                        <thead><tr><th>Ürün</th><th>Adet</th><th class="text-end">Toplam</th><th>Durum</th><th></th></tr></thead>
-                        <tbody id="emItemsBody"></tbody>
-                    </table>
-                </div>
-
-                <h6>Ödemeler</h6>
-                <div class="table-responsive">
-                    <table class="table table-sm">
-                        <thead><tr><th>Yöntem</th><th class="text-end">Tutar</th><th></th></tr></thead>
-                        <tbody id="emPaymentsBody"></tbody>
-                    </table>
-                </div>
-                <div class="d-flex gap-1 mb-3">
-                    <select id="emNewMethod" class="form-select form-select-sm" style="max-width:150px;"></select>
-                    <input id="emNewAmount" type="number" step="0.01" min="0.01" class="form-control form-control-sm" placeholder="Tutar" style="max-width:120px;" />
-                    <button id="emAddPaymentBtn" class="btn btn-sm btn-outline-primary">Ödeme Ekle (taslak)</button>
-                </div>
-
-                <div class="card">
-                    <div class="card-body py-2">
-                        <dl class="row mb-0">
-                            <dt class="col-6">Yeni Toplam</dt><dd class="col-6 text-end mb-0" id="emTotal"></dd>
-                            <dt class="col-6">Yeni Ödenen</dt><dd class="col-6 text-end mb-0" id="emPaid"></dd>
-                        </dl>
-                        <small class="text-muted">Kaydetmek için Ödenen == Toplam olmalıdır. Değişiklikler Kaydet'e basılana kadar uygulanmaz.</small>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer py-2">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Vazgeç</button>
-                <button type="button" id="emSaveBtn" class="btn btn-primary">Kaydet</button>
-            </div>
-        </div>
-    </div>
-</div>
+@await Html.PartialAsync("_OrderModal")
 
 @section Scripts {
+<script src="~/js/order-modal.js" asp-append-version="true"></script>
 <script>
-let editModal = null;
-let emOrder = null;             // loaded order dto
-let emDraft = null;             // {cancelItemIds:[], removePaymentIds:[], changeMethods:{paymentId:methodId}, addPayments:[{methodId, amount, methodName}]}
-let paymentMethods = null;
-
-function esc(s) {
-    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
+// Date inputs are pre-filled on load (client-side): last 7 days → now.
+const now = new Date();
+document.getElementById('filterFrom').value = toLocalInputValue(new Date(now.getTime() - 7 * 24 * 3600 * 1000));
+document.getElementById('filterTo').value = toLocalInputValue(now);
 
 async function loadClosed() {
     const from = document.getElementById('filterFrom').value;
@@ -112,179 +63,26 @@ async function loadClosed() {
     }
     rows.forEach(r => {
         const tr = document.createElement('tr');
+        tr.style.cursor = 'pointer';
         tr.innerHTML = `
             <td>${formatDateTime(r.closedAt)}${r.lastEditedAt ? ' <span class="badge bg-warning text-dark">düzeltildi</span>' : ''}</td>
             <td></td><td></td>
             <td class="text-end"></td>
             <td></td>
             <td class="text-end">${r.isEditable
-                ? '<button class="btn btn-sm btn-outline-primary btn-edit">Düzenle</button>'
+                ? '<span class="badge bg-primary">düzenlenebilir</span>'
                 : '<span class="text-muted small">salt-okunur</span>'}</td>`;
         tr.children[1].textContent = r.tableName;
         tr.children[2].textContent = r.name || '';
         tr.children[3].textContent = formatMoney(r.totalAmount);
         tr.children[4].textContent = r.paymentMethods.join(', ');
-        const btn = tr.querySelector('.btn-edit');
-        if (btn) btn.addEventListener('click', () => openEditModal(r.id, r.tableName));
+        tr.addEventListener('click', () => OrderModal.openForClosed(r.id, r.isEditable));
         body.appendChild(tr);
     });
 }
 
-async function openEditModal(orderId, tableName) {
-    emOrder = await getJson(`/Orders/GetOrder?orderId=${orderId}`);
-    if (!emOrder) { alert('Sipariş yüklenemedi.'); return; }
-    emDraft = { cancelItemIds: [], removePaymentIds: [], changeMethods: {}, addPayments: [] };
-
-    if (!paymentMethods) {
-        paymentMethods = await getJson('/Orders/PaymentMethods') || [];
-        document.getElementById('emNewMethod').innerHTML =
-            paymentMethods.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
-    }
-
-    document.getElementById('emTable').textContent = tableName;
-    renderEdit();
-    editModal = editModal || new bootstrap.Modal(document.getElementById('editModal'));
-    editModal.show();
-}
-
-function methodOptions(selectedId) {
-    return paymentMethods.map(m =>
-        `<option value="${m.id}"${m.id === selectedId ? ' selected' : ''}>${esc(m.name)}</option>`).join('');
-}
-
-function renderEdit() {
-    const itemsBody = document.getElementById('emItemsBody');
-    itemsBody.innerHTML = '';
-    let total = 0;
-
-    emOrder.items.forEach(i => {
-        const alreadyCancelled = i.status === 1;
-        const draftCancelled = emDraft.cancelItemIds.includes(i.id);
-        const cancelled = alreadyCancelled || draftCancelled;
-        if (!cancelled) total += i.lineTotal;
-
-        const tr = document.createElement('tr');
-        if (cancelled) tr.className = 'text-decoration-line-through text-muted';
-        tr.innerHTML = `
-            <td></td><td>${i.quantity}</td><td class="text-end"></td>
-            <td>${alreadyCancelled ? 'İptal' : draftCancelled ? 'İptal (taslak)' : 'Aktif'}</td>
-            <td class="text-end"></td>`;
-        tr.children[0].textContent = i.productName;
-        tr.children[2].textContent = formatMoney(i.lineTotal);
-        const actions = tr.children[4];
-        if (!alreadyCancelled) {
-            const btn = document.createElement('button');
-            btn.className = `btn btn-sm ${draftCancelled ? 'btn-outline-secondary' : 'btn-outline-danger'}`;
-            btn.textContent = draftCancelled ? 'Geri Al' : 'İptal';
-            btn.addEventListener('click', () => {
-                if (draftCancelled) emDraft.cancelItemIds = emDraft.cancelItemIds.filter(id => id !== i.id);
-                else emDraft.cancelItemIds.push(i.id);
-                renderEdit();
-            });
-            actions.appendChild(btn);
-        }
-        itemsBody.appendChild(tr);
-    });
-
-    const payBody = document.getElementById('emPaymentsBody');
-    payBody.innerHTML = '';
-    let paid = 0;
-
-    emOrder.payments.forEach(p => {
-        const removed = emDraft.removePaymentIds.includes(p.id);
-        if (!removed) paid += p.amount;
-
-        const tr = document.createElement('tr');
-        if (removed) tr.className = 'text-decoration-line-through text-muted';
-
-        const methodTd = document.createElement('td');
-        if (removed) {
-            methodTd.textContent = p.paymentMethodName;
-        } else {
-            const sel = document.createElement('select');
-            sel.className = 'form-select form-select-sm';
-            sel.style.maxWidth = '150px';
-            sel.innerHTML = methodOptions(emDraft.changeMethods[p.id] ?? p.paymentMethodId);
-            sel.addEventListener('change', () => {
-                const newId = parseInt(sel.value, 10);
-                if (newId === p.paymentMethodId) delete emDraft.changeMethods[p.id];
-                else emDraft.changeMethods[p.id] = newId;
-            });
-            methodTd.appendChild(sel);
-        }
-
-        const amountTd = document.createElement('td');
-        amountTd.className = 'text-end';
-        amountTd.textContent = formatMoney(p.amount);
-
-        const actionTd = document.createElement('td');
-        actionTd.className = 'text-end';
-        const btn = document.createElement('button');
-        btn.className = `btn btn-sm ${removed ? 'btn-outline-secondary' : 'btn-outline-danger'}`;
-        btn.textContent = removed ? 'Geri Al' : 'Sil';
-        btn.addEventListener('click', () => {
-            if (removed) emDraft.removePaymentIds = emDraft.removePaymentIds.filter(id => id !== p.id);
-            else {
-                emDraft.removePaymentIds.push(p.id);
-                delete emDraft.changeMethods[p.id];
-            }
-            renderEdit();
-        });
-        actionTd.appendChild(btn);
-
-        tr.append(methodTd, amountTd, actionTd);
-        payBody.appendChild(tr);
-    });
-
-    emDraft.addPayments.forEach((a, idx) => {
-        paid += a.amount;
-        const tr = document.createElement('tr');
-        tr.className = 'table-info';
-        tr.innerHTML = `<td></td><td class="text-end"></td>
-            <td class="text-end"><button class="btn btn-sm btn-outline-danger">Kaldır</button></td>`;
-        tr.children[0].textContent = `${a.methodName} (yeni)`;
-        tr.children[1].textContent = formatMoney(a.amount);
-        tr.querySelector('button').addEventListener('click', () => {
-            emDraft.addPayments.splice(idx, 1);
-            renderEdit();
-        });
-        payBody.appendChild(tr);
-    });
-
-    document.getElementById('emTotal').textContent = formatMoney(total);
-    const paidEl = document.getElementById('emPaid');
-    paidEl.textContent = formatMoney(paid);
-    paidEl.className = `col-6 text-end mb-0 ${Math.abs(paid - total) < 0.005 ? 'text-success' : 'text-danger'}`;
-}
-
-document.getElementById('emAddPaymentBtn').addEventListener('click', () => {
-    const amount = parseFloat(document.getElementById('emNewAmount').value);
-    const methodId = parseInt(document.getElementById('emNewMethod').value, 10);
-    if (!amount || amount <= 0) { alert('Geçerli bir tutar girin.'); return; }
-    const method = paymentMethods.find(m => m.id === methodId);
-    emDraft.addPayments.push({ methodId, amount, methodName: method ? method.name : '' });
-    document.getElementById('emNewAmount').value = '';
-    renderEdit();
-});
-
-document.getElementById('emSaveBtn').addEventListener('click', async () => {
-    try {
-        await postJson('/Orders/SaveClosedEdit', {
-            orderId: emOrder.id,
-            cancelItemIds: emDraft.cancelItemIds,
-            removePaymentIds: emDraft.removePaymentIds,
-            changePaymentMethods: Object.entries(emDraft.changeMethods)
-                .map(([paymentId, paymentMethodId]) => ({ paymentId: parseInt(paymentId, 10), paymentMethodId })),
-            addPayments: emDraft.addPayments.map(a => ({ paymentMethodId: a.methodId, amount: a.amount }))
-        });
-        editModal.hide();
-        loadClosed();
-    } catch (e) {
-        alert(e.message || 'Kaydedilemedi.');
-    }
-});
-
 document.getElementById('applyFilterBtn').addEventListener('click', loadClosed);
+OrderModal.onChanged = loadClosed;
 loadClosed();
 </script>
 }

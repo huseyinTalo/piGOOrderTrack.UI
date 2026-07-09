@@ -43,6 +43,22 @@ function formatDateTime(value) {
     return dateStr ? `${dateStr} ${formatTime(value)}` : '';
 }
 
+// Elapsed duration as HH:mm (the single exception to the dd/MM/yyyy HH:mm rule — used by the table occupancy timer)
+function formatDuration(fromValue) {
+    const from = fromValue instanceof Date ? fromValue : new Date(fromValue);
+    if (isNaN(from)) return '';
+    const totalMinutes = Math.max(0, Math.floor((Date.now() - from.getTime()) / 60000));
+    const p = n => String(n).padStart(2, '0');
+    return `${p(Math.floor(totalMinutes / 60))}:${p(totalMinutes % 60)}`;
+}
+
+// Value string for <input type="datetime-local"> from a Date (local time, minute precision)
+function toLocalInputValue(date) {
+    const d = date instanceof Date ? date : new Date(date);
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 function formatMoney(value) {
     return Number(value).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
 }

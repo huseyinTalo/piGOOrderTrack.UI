@@ -1,0 +1,113 @@
+<!-- Shared order modal: used by the live floor plan (open orders + draft entry)
+     and by the closed-orders page (7-day back-office correction). Logic in ~/js/order-modal.js -->
+<div class="modal fade" id="orderModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h5 class="modal-title">
+                    <span id="omTitle"></span>
+                    <span class="badge bg-secondary ms-1" id="omSeats" style="display:none;"></span>
+                    <span class="badge bg-warning text-dark ms-1" id="omClosedBadge" style="display:none;">Kapalı — düzeltme</span>
+                    <span class="badge bg-light text-muted border ms-1" id="omReadOnlyBadge" style="display:none;">salt-okunur</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-lg-7">
+                        <div class="d-flex align-items-center gap-2 mb-2" id="omNameRow">
+                            <input id="omOrderName" class="form-control form-control-sm" placeholder="Sipariş adı (opsiyonel)" style="max-width:260px;" />
+                            <button id="omSaveNameBtn" class="btn btn-sm btn-outline-secondary" style="display:none;">Adı Kaydet</button>
+                        </div>
+
+                        <!-- a) Product picker: category tabs, "★ Favoriler" is the default tab -->
+                        <div id="omPickerSection">
+                            <ul class="nav nav-tabs small" id="omCatTabs"></ul>
+                            <div id="omCatPanes" class="border border-top-0 rounded-bottom p-2 mb-3" style="max-height:280px; overflow-y:auto;"></div>
+                        </div>
+
+                        <!-- b) Order summary: grouped by product; rows selectable to fill the payment amount -->
+                        <h6 class="d-flex align-items-center">Sipariş Özeti
+                            <small class="text-muted ms-2 fw-normal">satıra dokun → tutarı ödemeye ekle</small>
+                        </h6>
+                        <div id="omSummary" class="list-group mb-2"></div>
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <span class="text-muted small" id="omDraftInfo" style="display:none;">
+                                Taslak: <strong id="omDraftTotal">0,00 ₺</strong> (kaydedilmedi)
+                            </span>
+                            <button id="omSaveBtn" class="btn btn-sm btn-primary ms-auto" disabled>Kaydet</button>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-5">
+                        <div class="card mb-3">
+                            <div class="card-body py-2">
+                                <dl class="row mb-0">
+                                    <dt class="col-6">Toplam</dt><dd class="col-6 text-end mb-0" id="omTotal">0,00 ₺</dd>
+                                    <dt class="col-6">Ödenen</dt><dd class="col-6 text-end mb-0" id="omPaid">0,00 ₺</dd>
+                                    <dt class="col-6">Kalan</dt><dd class="col-6 text-end mb-0" id="omRemaining">0,00 ₺</dd>
+                                </dl>
+                            </div>
+                        </div>
+
+                        <!-- c) Payment: method cards + amount + "pay all" -->
+                        <div id="omPaymentsSection">
+                            <h6>Ödeme</h6>
+                            <div id="omMethodCards" class="d-flex flex-wrap gap-2 mb-2"></div>
+                            <div class="d-flex gap-1 mb-2">
+                                <input id="omPaymentAmount" type="number" step="0.01" min="0.01" class="form-control form-control-sm" placeholder="Tutar" style="max-width:130px;" />
+                                <button id="omPayAllBtn" class="btn btn-sm btn-outline-secondary">Tamamını Öde</button>
+                                <button id="omAddPaymentBtn" class="btn btn-sm btn-outline-primary">Ödeme Ekle</button>
+                            </div>
+
+                            <div class="table-responsive">
+                                <table class="table table-sm mb-2">
+                                    <thead><tr><th>Yöntem</th><th class="text-end">Tutar</th><th></th></tr></thead>
+                                    <tbody id="omPaymentsBody"></tbody>
+                                </table>
+                            </div>
+
+                            <button id="omCloseOrderBtn" class="btn btn-success w-100" disabled style="display:none;">Siparişi Kapat</button>
+                        </div>
+                        <div id="omNoOrderHint" class="text-muted small" style="display:none;">
+                            Henüz sipariş oluşmadı. Ürünleri ekleyip <strong>Kaydet</strong>'e basınca sipariş açılır.
+                            Kaydetmeden kapatırsanız hiçbir şey yazılmaz.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+#omCatTabs .nav-link { padding: .25rem .6rem; }
+.product-card {
+    border: 1px solid #dee2e6;
+    border-radius: .5rem;
+    padding: .4rem .6rem;
+    min-width: 105px;
+    cursor: pointer;
+    user-select: none;
+    background: #fff;
+    text-align: center;
+}
+.product-card:hover { background: #e7f1ff; border-color: #0d6efd; }
+.product-card .p-name { font-weight: 600; font-size: .8rem; }
+.product-card .p-price { font-size: .75rem; color: #6c757d; }
+.product-card .p-stock { font-size: .7rem; color: #dc3545; }
+.summary-row { cursor: pointer; user-select: none; }
+.summary-row.selected { background: #cfe2ff; }
+.summary-row .badge-draft { font-size: .65rem; }
+.pay-method-card {
+    border: 1px solid #dee2e6;
+    border-radius: .5rem;
+    padding: .35rem .75rem;
+    cursor: pointer;
+    user-select: none;
+    font-weight: 600;
+    font-size: .85rem;
+    background: #fff;
+}
+.pay-method-card.selected { background: #0d6efd; border-color: #0d6efd; color: #fff; }
+</style>

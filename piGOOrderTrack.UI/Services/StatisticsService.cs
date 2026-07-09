@@ -49,12 +49,19 @@ public class StatisticsService : IStatisticsService
         };
     }
 
-    public async Task<List<ProductSalesRowDto>> GetProductSalesAsync(DateTime fromUtc, DateTime toUtc)
+    public async Task<List<ProductSalesRowDto>> GetProductSalesAsync(DateTime fromUtc, DateTime toUtc, int? categoryId = null)
     {
-        return await _db.OrderItems
+        var query = _db.OrderItems
             .AsNoTracking()
             .IgnoreQueryFilters()
-            .Where(i => i.Status == OrderItemStatus.Active && i.CreatedAt >= fromUtc && i.CreatedAt < toUtc)
+            .Where(i => i.Status == OrderItemStatus.Active && i.CreatedAt >= fromUtc && i.CreatedAt < toUtc);
+
+        if (categoryId is not null)
+        {
+            query = query.Where(i => i.Product.CategoryId == categoryId);
+        }
+
+        return await query
             .GroupBy(i => new { i.ProductId, ProductName = i.Product.Name, CategoryName = i.Product.Category.Name })
             .Select(g => new ProductSalesRowDto
             {
@@ -65,6 +72,15 @@ public class StatisticsService : IStatisticsService
                 Revenue = g.Sum(i => i.Quantity * i.UnitPriceAtSale)
             })
             .OrderByDescending(r => r.Revenue)
+            .ToListAsync();
+    }
+
+    public async Task<List<CategoryOptionViewModel>> GetCategoryOptionsAsync()
+    {
+        return await _db.Categories
+            .AsNoTracking()
+            .OrderBy(c => c.Name)
+            .Select(c => new CategoryOptionViewModel { Id = c.Id, Name = c.Name })
             .ToListAsync();
     }
 }

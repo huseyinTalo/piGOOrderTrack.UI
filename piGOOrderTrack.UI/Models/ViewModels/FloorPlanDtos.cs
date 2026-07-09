@@ -27,6 +27,7 @@ public class FloorPlanTableDto
     // Live-mode status fields
     public bool IsOccupied { get; set; }
     public int? OpenOrderId { get; set; }
+    public DateTime? OpenedAt { get; set; }   // UTC; drives the client-side occupancy timer
 }
 
 public class FloorPlanDataDto
