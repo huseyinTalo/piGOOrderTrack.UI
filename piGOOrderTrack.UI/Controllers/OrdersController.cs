@@ -135,6 +135,33 @@ public class OrdersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveDraft([FromBody] SaveDraftRequest request)
+    {
+        var result = await _orderService.SaveDraftAsync(request.TableId, request.Name, request.Items);
+        return ResultToJson(result);
+    }
+
+    public IActionResult Closed() => View();
+
+    [HttpGet]
+    public async Task<IActionResult> ClosedList(DateTime? from, DateTime? to)
+    {
+        var fromValue = from is null ? DateTime.UtcNow.AddDays(-7) : BusinessDay.ToUtc(from.Value);
+        var toValue = to is null ? DateTime.UtcNow : BusinessDay.ToUtc(to.Value);
+        var orders = await _orderService.GetClosedOrdersAsync(fromValue, toValue);
+        return Json(orders);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveClosedEdit([FromBody] ClosedOrderEditRequest request)
+    {
+        var result = await _orderService.SaveClosedOrderEditAsync(request);
+        return ResultToJson(result);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Close([FromBody] CloseOrderRequest request)
     {
         var result = await _orderService.CloseOrderAsync(request.OrderId);

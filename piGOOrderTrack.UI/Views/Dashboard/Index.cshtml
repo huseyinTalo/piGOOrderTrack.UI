@@ -1,266 +1,153 @@
 @{
     ViewData["Title"] = "İstatistikler";
-    var categories = (List<piGOOrderTrack.UI.Models.ViewModels.CategoryOptionDto>)ViewBag.Categories;
 }
 
-<h1 class="h3 mb-3">İstatistikler</h1>
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h1 class="h3 mb-0">İstatistikler</h1>
+    <span class="text-muted" id="windowLabel"></span>
+</div>
 
-<div class="row gy-2 align-items-end mb-4">
-    <div class="col-auto">
-        <label class="form-label">Hazır Aralık</label>
-        <select id="presetSelect" class="form-select">
-            <option value="today">Bugün</option>
-            <option value="week">Bu Hafta</option>
-            <option value="month" selected>Bu Ay</option>
-            <option value="custom">Özel</option>
-        </select>
-    </div>
-    <div class="col-auto">
-        <label class="form-label">Başlangıç</label>
-        <input id="fromInput" type="date" class="form-control" />
-    </div>
-    <div class="col-auto">
-        <label class="form-label">Bitiş</label>
-        <input id="toInput" type="date" class="form-control" />
-    </div>
-    <div class="col-auto">
-        <label class="form-label">Kategori</label>
-        <select id="categorySelect" class="form-select" multiple style="min-width:200px;">
-            @foreach (var c in categories)
-            {
-                <option value="@c.Id">@c.Name</option>
-            }
-        </select>
-    </div>
-    <div class="col-auto">
-        <button id="applyFilterBtn" class="btn btn-primary">Uygula</button>
+<div class="card mb-3">
+    <div class="card-body py-2">
+        <div class="row g-2 align-items-end">
+            <div class="col-auto">
+                <label class="form-label form-label-sm mb-0">Başlangıç</label>
+                <input id="filterFrom" type="datetime-local" class="form-control form-control-sm" />
+            </div>
+            <div class="col-auto">
+                <label class="form-label form-label-sm mb-0">Bitiş</label>
+                <input id="filterTo" type="datetime-local" class="form-control form-control-sm" />
+            </div>
+            <div class="col-auto">
+                <button id="applyFilterBtn" class="btn btn-sm btn-primary">Uygula</button>
+                <button id="resetFilterBtn" class="btn btn-sm btn-outline-secondary">Bugünün İş Günü</button>
+            </div>
+        </div>
+        <small class="text-muted">Varsayılan iş günü penceresi: 06:00 → ertesi gün 03:00 (00:00–03:00 arası önceki güne aittir).</small>
     </div>
 </div>
 
-<div class="row g-4 mb-4">
-    <div class="col-md-6">
-        <div class="card"><div class="card-body">
-            <h2 class="h6">Zaman İçinde Gelir</h2>
-            <canvas id="revenueChart" height="220"></canvas>
-        </div></div>
-    </div>
-    <div class="col-md-6">
-        <div class="card"><div class="card-body">
-            <h2 class="h6">En Çok Satan Ürünler (Adet)</h2>
-            <canvas id="topProductsChart" height="220"></canvas>
-        </div></div>
-    </div>
-    <div class="col-md-6">
-        <div class="card"><div class="card-body">
-            <h2 class="h6">Kategoriye Göre Satış (Gelir)</h2>
-            <canvas id="categoryChart" height="220"></canvas>
-        </div></div>
-    </div>
-    <div class="col-md-6">
-        <div class="card"><div class="card-body">
-            <h2 class="h6">Ödeme Yöntemi Dağılımı</h2>
-            <canvas id="paymentChart" height="220"></canvas>
-        </div></div>
-    </div>
-    <div class="col-md-6">
-        <div class="card"><div class="card-body">
-            <h2 class="h6">İptal İstatistikleri</h2>
-            <p class="mb-2">Toplam iptal edilen tutar: <strong id="cancelledTotal">0,00 ₺</strong></p>
-            <div class="table-responsive">
-                <table class="table table-sm">
-                    <thead><tr><th>Ürün</th><th>Adet</th><th>Tutar</th></tr></thead>
-                    <tbody id="cancelledBody"></tbody>
-                </table>
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-4">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Ciro</div>
+                <div class="fs-3 fw-bold" id="cardRevenue">—</div>
             </div>
-        </div></div>
+        </div>
     </div>
-    <div class="col-md-6">
-        <div class="card"><div class="card-body">
-            <h2 class="h6">Gün × Saat Yoğunluk Haritası</h2>
-            <div style="overflow-x:auto;">
-                <div id="heatmap" class="heatmap-grid"></div>
+    <div class="col-6 col-lg-4">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Alınan Ödeme</div>
+                <div class="fs-3 fw-bold text-success" id="cardCollected">—</div>
             </div>
-        </div></div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-4">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Alınmamış Ödeme</div>
+                <div class="fs-3 fw-bold text-danger" id="cardUncollected">—</div>
+            </div>
+        </div>
     </div>
 </div>
 
-<style>
-.heatmap-grid {
-    display: grid;
-    grid-template-columns: 40px repeat(24, 24px);
-    gap: 2px;
-    font-size: 0.65rem;
-    min-width: 640px;
-}
-.heatmap-grid .hm-label {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding-right: 4px;
-}
-.heatmap-grid .hm-cell {
-    aspect-ratio: 1;
-    border-radius: 2px;
-    background-color: #e9ecef;
-}
-.heatmap-grid .hm-head {
-    text-align: center;
-}
-</style>
+<h2 class="h5">Ödeme Yöntemine Göre Dağılım</h2>
+<div class="row g-2 mb-4" id="methodCards">
+    <div class="col-12 text-muted">Yükleniyor…</div>
+</div>
+
+<h2 class="h5">Ürün Satış Raporu</h2>
+<div class="table-responsive">
+    <table class="table table-striped table-sm align-middle">
+        <thead>
+            <tr>
+                <th>Ürün</th>
+                <th>Kategori</th>
+                <th class="text-end">Satılan Adet</th>
+                <th class="text-end">Ciro</th>
+            </tr>
+        </thead>
+        <tbody id="salesBody">
+            <tr><td colspan="4" class="text-center text-muted">Yükleniyor…</td></tr>
+        </tbody>
+    </table>
+</div>
 
 @section Scripts {
-<script src="~/lib/chartjs/chart.umd.min.js"></script>
 <script>
-const dayNames = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
-let revenueChart, topProductsChart, categoryChart, paymentChart;
-
-function formatMoney(v) {
-    return Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
-}
-
-function toDateInput(d) {
-    return d.toISOString().slice(0, 10);
-}
-
-function applyPreset(preset) {
-    const today = new Date();
-    let from = new Date(today);
-    let to = new Date(today);
-
-    if (preset === 'week') {
-        const day = (today.getDay() + 6) % 7; // Monday-start
-        from.setDate(today.getDate() - day);
-    } else if (preset === 'month') {
-        from = new Date(today.getFullYear(), today.getMonth(), 1);
-    }
-
-    document.getElementById('fromInput').value = toDateInput(from);
-    document.getElementById('toInput').value = toDateInput(to);
-}
-
-function buildChart(ctx, existing, config) {
-    if (existing) existing.destroy();
-    return new Chart(ctx, config);
-}
-
-function renderHeatmap(cells) {
-    const grid = document.getElementById('heatmap');
-    grid.innerHTML = '';
-
-    grid.appendChild(document.createElement('div'));
-    for (let h = 0; h < 24; h++) {
-        const head = document.createElement('div');
-        head.className = 'hm-head';
-        head.textContent = h;
-        grid.appendChild(head);
-    }
-
-    const map = {};
-    let max = 0;
-    cells.forEach(c => {
-        map[`${c.dayOfWeek}-${c.hour}`] = c.count;
-        if (c.count > max) max = c.count;
-    });
-
-    for (let d = 0; d < 7; d++) {
-        const label = document.createElement('div');
-        label.className = 'hm-label';
-        label.textContent = dayNames[d];
-        grid.appendChild(label);
-
-        for (let h = 0; h < 24; h++) {
-            const count = map[`${d}-${h}`] || 0;
-            const cell = document.createElement('div');
-            cell.className = 'hm-cell';
-            cell.title = `${dayNames[d]} ${h}:00 — ${count} sipariş`;
-            if (max > 0 && count > 0) {
-                const intensity = count / max;
-                cell.style.backgroundColor = `rgba(13, 110, 253, ${0.15 + intensity * 0.75})`;
-            }
-            grid.appendChild(cell);
-        }
-    }
-}
-
-async function loadDashboard() {
-    const from = document.getElementById('fromInput').value;
-    const to = document.getElementById('toInput').value;
-    const categoryIds = Array.from(document.getElementById('categorySelect').selectedOptions).map(o => o.value).join(',');
-
+function currentFilterQuery() {
+    const from = document.getElementById('filterFrom').value;
+    const to = document.getElementById('filterTo').value;
     const params = new URLSearchParams();
     if (from) params.set('from', from);
     if (to) params.set('to', to);
-    if (categoryIds) params.set('categoryIds', categoryIds);
-
-    const data = await getJson(`/Dashboard/Data?${params.toString()}`);
-    if (!data) return;
-
-    if (typeof Chart === 'undefined') {
-        document.getElementById('cancelledTotal').textContent = formatMoney(data.cancellations.totalCancelledAmount);
-        renderCancellations(data);
-        renderHeatmap(data.heatmap);
-        return;
-    }
-
-    revenueChart = buildChart(document.getElementById('revenueChart'), revenueChart, {
-        type: 'line',
-        data: {
-            labels: data.revenueOverTime.map(p => p.label),
-            datasets: [{ label: 'Gelir', data: data.revenueOverTime.map(p => p.amount), borderColor: '#0d6efd', tension: 0.2 }]
-        }
-    });
-
-    topProductsChart = buildChart(document.getElementById('topProductsChart'), topProductsChart, {
-        type: 'bar',
-        data: {
-            labels: data.topProductsByQuantity.map(p => p.productName),
-            datasets: [{ label: 'Adet', data: data.topProductsByQuantity.map(p => p.quantity), backgroundColor: '#198754' }]
-        }
-    });
-
-    categoryChart = buildChart(document.getElementById('categoryChart'), categoryChart, {
-        type: 'pie',
-        data: {
-            labels: data.salesByCategory.map(c => c.categoryName),
-            datasets: [{ data: data.salesByCategory.map(c => c.revenue) }]
-        }
-    });
-
-    paymentChart = buildChart(document.getElementById('paymentChart'), paymentChart, {
-        type: 'doughnut',
-        data: {
-            labels: data.paymentMethodDistribution.map(p => p.paymentMethodName),
-            datasets: [{ data: data.paymentMethodDistribution.map(p => p.amount) }]
-        }
-    });
-
-    document.getElementById('cancelledTotal').textContent = formatMoney(data.cancellations.totalCancelledAmount);
-    renderCancellations(data);
-    renderHeatmap(data.heatmap);
+    const qs = params.toString();
+    return qs ? `?${qs}` : '';
 }
 
-function renderCancellations(data) {
-    const body = document.getElementById('cancelledBody');
+async function loadStats() {
+    const qs = currentFilterQuery();
+    const [summary, sales] = await Promise.all([
+        getJson(`/Dashboard/Summary${qs}`),
+        getJson(`/Dashboard/ProductSales${qs}`)
+    ]);
+    if (!summary) return;
+
+    document.getElementById('windowLabel').textContent =
+        `${formatDateTime(summary.from)} — ${formatDateTime(summary.to)}`;
+    document.getElementById('cardRevenue').textContent = formatMoney(summary.revenue);
+    document.getElementById('cardCollected').textContent = formatMoney(summary.collected);
+    document.getElementById('cardUncollected').textContent = formatMoney(summary.uncollected);
+
+    const methodCards = document.getElementById('methodCards');
+    methodCards.innerHTML = '';
+    if (!summary.paymentMethodBreakdown.length) {
+        methodCards.innerHTML = '<div class="col-12 text-muted">Bu aralıkta ödeme yok.</div>';
+    } else {
+        summary.paymentMethodBreakdown.forEach(m => {
+            const col = document.createElement('div');
+            col.className = 'col-6 col-md-4 col-lg-3';
+            col.innerHTML = `
+                <div class="card text-center h-100">
+                    <div class="card-body py-2">
+                        <div class="text-muted small"></div>
+                        <div class="fs-5 fw-semibold"></div>
+                    </div>
+                </div>`;
+            col.querySelector('.small').textContent = m.paymentMethodName;
+            col.querySelector('.fs-5').textContent = formatMoney(m.amount);
+            methodCards.appendChild(col);
+        });
+    }
+
+    const body = document.getElementById('salesBody');
     body.innerHTML = '';
-    data.cancellations.products.forEach(p => {
+    if (!sales || !sales.length) {
+        body.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Bu aralıkta satış yok.</td></tr>';
+        return;
+    }
+    sales.forEach(r => {
         const tr = document.createElement('tr');
-        tr.innerHTML = `<td>${p.productName}</td><td>${p.quantity}</td><td>${formatMoney(p.revenue)}</td>`;
+        tr.innerHTML = `<td></td><td></td><td class="text-end"></td><td class="text-end"></td>`;
+        const tds = tr.querySelectorAll('td');
+        tds[0].textContent = r.productName;
+        tds[1].textContent = r.categoryName;
+        tds[2].textContent = r.quantity;
+        tds[3].textContent = formatMoney(r.revenue);
         body.appendChild(tr);
     });
 }
 
-document.getElementById('presetSelect').addEventListener('change', (e) => {
-    if (e.target.value !== 'custom') {
-        applyPreset(e.target.value);
-        loadDashboard();
-    }
+document.getElementById('applyFilterBtn').addEventListener('click', loadStats);
+document.getElementById('resetFilterBtn').addEventListener('click', () => {
+    document.getElementById('filterFrom').value = '';
+    document.getElementById('filterTo').value = '';
+    loadStats();
 });
 
-document.getElementById('applyFilterBtn').addEventListener('click', loadDashboard);
-
-(function init() {
-    applyPreset('month');
-    loadDashboard();
-})();
+loadStats();
 </script>
 }

@@ -15,135 +15,105 @@ build_property.EnforceExtendedAnalyzerRules =
 build_property.EnforceExtendedAnalyzerRules = 
 build_property._SupportedPlatformList = Linux,macOS,Windows
 build_property._SupportedPlatformList = Linux,macOS,Windows
+build_property.TargetFrameworkIdentifier = .NETCoreApp
+build_property.TargetFrameworkVersion = v9.0
 build_property.RootNamespace = piGOOrderTrack.UI
 build_property.RootNamespace = piGOOrderTrack.UI
-build_property.ProjectDir = C:\Users\79153\Desktop\True Path\GITHUB\piGOTrackUI\piGOOrderTrack.UI\piGOOrderTrack.UI\
+build_property.ProjectDir = /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/
 build_property.EnableComHosting = 
 build_property.EnableGeneratedComInterfaceComImportInterop = 
 build_property.RazorLangVersion = 9.0
 build_property.SupportLocalizedComponentNames = 
 build_property.GenerateRazorMetadataSourceChecksumAttributes = 
-build_property.MSBuildProjectDirectory = C:\Users\79153\Desktop\True Path\GITHUB\piGOTrackUI\piGOOrderTrack.UI\piGOOrderTrack.UI
+build_property.MSBuildProjectDirectory = /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI
 build_property._RazorSourceGeneratorDebug = 
 build_property.EffectiveAnalysisLevelStyle = 9.0
 build_property.EnableCodeStyleSeverity = 
 
-[C:/Users/79153/AppData/Roaming/SonarLint for Visual Studio/.global/csharp/SonarLint.xml]
-build_metadata.AdditionalFiles.TargetPath = 
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Account/Login.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvQWNjb3VudC9Mb2dpbi5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Account/Login.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQWNjb3VudFxMb2dpbi5jc2h0bWw=
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Categories/Create.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvQ2F0ZWdvcmllcy9DcmVhdGUuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Categories/Create.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQ2F0ZWdvcmllc1xDcmVhdGUuY3NodG1s
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Categories/Edit.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvQ2F0ZWdvcmllcy9FZGl0LmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Categories/Edit.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQ2F0ZWdvcmllc1xFZGl0LmNzaHRtbA==
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Categories/Index.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvQ2F0ZWdvcmllcy9JbmRleC5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Categories/Index.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQ2F0ZWdvcmllc1xJbmRleC5jc2h0bWw=
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Dashboard/Index.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvRGFzaGJvYXJkL0luZGV4LmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Dashboard/Index.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcRGFzaGJvYXJkXEluZGV4LmNzaHRtbA==
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/FloorPlan/Index.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvRmxvb3JQbGFuL0luZGV4LmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/FloorPlan/Index.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcRmxvb3JQbGFuXEluZGV4LmNzaHRtbA==
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/FloorPlan/Live.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvRmxvb3JQbGFuL0xpdmUuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/FloorPlan/Live.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcRmxvb3JQbGFuXExpdmUuY3NodG1s
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Orders/Board.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvT3JkZXJzL0JvYXJkLmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Home/Index.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcSG9tZVxJbmRleC5jc2h0bWw=
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Orders/Closed.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvT3JkZXJzL0Nsb3NlZC5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Home/Privacy.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcSG9tZVxQcml2YWN5LmNzaHRtbA==
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Orders/Screen.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvT3JkZXJzL1NjcmVlbi5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Orders/Board.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcT3JkZXJzXEJvYXJkLmNzaHRtbA==
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/PaymentMethods/Create.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvUGF5bWVudE1ldGhvZHMvQ3JlYXRlLmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Orders/Screen.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcT3JkZXJzXFNjcmVlbi5jc2h0bWw=
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/PaymentMethods/Edit.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvUGF5bWVudE1ldGhvZHMvRWRpdC5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/PaymentMethods/Create.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcUGF5bWVudE1ldGhvZHNcQ3JlYXRlLmNzaHRtbA==
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/PaymentMethods/Index.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvUGF5bWVudE1ldGhvZHMvSW5kZXguY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/PaymentMethods/Edit.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcUGF5bWVudE1ldGhvZHNcRWRpdC5jc2h0bWw=
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Products/Create.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvUHJvZHVjdHMvQ3JlYXRlLmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/PaymentMethods/Index.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcUGF5bWVudE1ldGhvZHNcSW5kZXguY3NodG1s
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Products/Details.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvUHJvZHVjdHMvRGV0YWlscy5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Products/Create.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcUHJvZHVjdHNcQ3JlYXRlLmNzaHRtbA==
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Products/Edit.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvUHJvZHVjdHMvRWRpdC5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Products/Details.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcUHJvZHVjdHNcRGV0YWlscy5jc2h0bWw=
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Products/Index.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvUHJvZHVjdHMvSW5kZXguY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Products/Edit.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcUHJvZHVjdHNcRWRpdC5jc2h0bWw=
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Shared/Error.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvU2hhcmVkL0Vycm9yLmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Products/Index.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcUHJvZHVjdHNcSW5kZXguY3NodG1s
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Shared/_ValidationScriptsPartial.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvU2hhcmVkL19WYWxpZGF0aW9uU2NyaXB0c1BhcnRpYWwuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Regions/Create.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcUmVnaW9uc1xDcmVhdGUuY3NodG1s
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/_ViewImports.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvX1ZpZXdJbXBvcnRzLmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Regions/Edit.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcUmVnaW9uc1xFZGl0LmNzaHRtbA==
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/_ViewStart.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvX1ZpZXdTdGFydC5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Regions/Index.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcUmVnaW9uc1xJbmRleC5jc2h0bWw=
-build_metadata.AdditionalFiles.CssScope = 
-
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Shared/Error.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcU2hhcmVkXEVycm9yLmNzaHRtbA==
-build_metadata.AdditionalFiles.CssScope = 
-
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Shared/_ValidationScriptsPartial.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcU2hhcmVkXF9WYWxpZGF0aW9uU2NyaXB0c1BhcnRpYWwuY3NodG1s
-build_metadata.AdditionalFiles.CssScope = 
-
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Tables/Create.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcVGFibGVzXENyZWF0ZS5jc2h0bWw=
-build_metadata.AdditionalFiles.CssScope = 
-
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Tables/Edit.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcVGFibGVzXEVkaXQuY3NodG1s
-build_metadata.AdditionalFiles.CssScope = 
-
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Tables/Index.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcVGFibGVzXEluZGV4LmNzaHRtbA==
-build_metadata.AdditionalFiles.CssScope = 
-
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/_ViewImports.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcX1ZpZXdJbXBvcnRzLmNzaHRtbA==
-build_metadata.AdditionalFiles.CssScope = 
-
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/_ViewStart.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcX1ZpZXdTdGFydC5jc2h0bWw=
-build_metadata.AdditionalFiles.CssScope = 
-
-[C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Shared/_Layout.cshtml]
-build_metadata.AdditionalFiles.TargetPath = Vmlld3NcU2hhcmVkXF9MYXlvdXQuY3NodG1s
-build_metadata.AdditionalFiles.CssScope = b-jnee6i64bh
+[/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/Views/Shared/_Layout.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3MvU2hhcmVkL19MYXlvdXQuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = b-cqmeibare9

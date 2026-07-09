@@ -95,6 +95,19 @@ public class ProductsController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleStar(int id)
+    {
+        var isStarred = await _productService.ToggleStarAsync(id);
+        if (isStarred is null)
+        {
+            return BadRequest(new { error = "Ürün bulunamadı." });
+        }
+
+        return Json(new { isStarred });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> AdjustStock(StockAdjustViewModel model)
     {
         if (ModelState.IsValid)

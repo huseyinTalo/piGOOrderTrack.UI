@@ -8,4 +8,5 @@ public class ProductListItemViewModel
     public string CategoryName { get; set; } = string.Empty;
     public bool TrackStock { get; set; }
     public int StockQuantity { get; set; }
+    public bool IsStarred { get; set; }
 }

@@ -54,6 +54,18 @@ public class ProductPickerItemDto
     public int StockQuantity { get; set; }
 }
 
+public class ClosedOrderListItemDto
+{
+    public int Id { get; set; }
+    public string? Name { get; set; }
+    public string TableName { get; set; } = string.Empty;
+    public DateTime ClosedAt { get; set; }
+    public DateTime? LastEditedAt { get; set; }
+    public decimal TotalAmount { get; set; }
+    public List<string> PaymentMethods { get; set; } = new();
+    public bool IsEditable { get; set; }
+}
+
 public class OrderServiceResult
 {
     public bool Success { get; set; }

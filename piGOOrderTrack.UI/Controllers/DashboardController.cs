@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using piGOOrderTrack.UI.Models.ViewModels;
 using piGOOrderTrack.UI.Services;
 
 namespace piGOOrderTrack.UI.Controllers;
@@ -13,36 +12,36 @@ public class DashboardController : Controller
         _statisticsService = statisticsService;
     }
 
-    public async Task<IActionResult> Index()
-    {
-        ViewBag.Categories = await _statisticsService.GetCategoryOptionsAsync();
-        return View();
-    }
+    public IActionResult Index() => View();
 
+    /// <summary>Card summary. from/to are LOCAL date-times ("yyyy-MM-ddTHH:mm"); default = current business day (06:00 → 03:00).</summary>
     [HttpGet]
-    public async Task<IActionResult> Data(DateTime? from, DateTime? to, string? hours, string? categoryIds)
+    public async Task<IActionResult> Summary(DateTime? from, DateTime? to)
     {
-        var filter = new StatisticsFilterRequest
-        {
-            From = from,
-            To = to,
-            Hours = ParseIntList(hours),
-            CategoryIds = ParseIntList(categoryIds)
-        };
-
-        var dashboard = await _statisticsService.GetDashboardAsync(filter);
-        return Json(dashboard);
+        var (fromUtc, toUtc) = ResolveWindow(from, to);
+        var summary = await _statisticsService.GetSummaryAsync(fromUtc, toUtc);
+        return Json(summary);
     }
 
-    private static List<int>? ParseIntList(string? csv)
+    /// <summary>Product sales report. Same window semantics as Summary.</summary>
+    [HttpGet]
+    public async Task<IActionResult> ProductSales(DateTime? from, DateTime? to)
     {
-        if (string.IsNullOrWhiteSpace(csv))
+        var (fromUtc, toUtc) = ResolveWindow(from, to);
+        var rows = await _statisticsService.GetProductSalesAsync(fromUtc, toUtc);
+        return Json(rows);
+    }
+
+    private static (DateTime FromUtc, DateTime ToUtc) ResolveWindow(DateTime? from, DateTime? to)
+    {
+        if (from is null && to is null)
         {
-            return null;
+            return BusinessDay.CurrentWindow();
         }
 
-        return csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(int.Parse)
-            .ToList();
+        var current = BusinessDay.CurrentWindow();
+        var fromUtc = from is null ? current.FromUtc : BusinessDay.ToUtc(from.Value);
+        var toUtc = to is null ? current.ToUtc : BusinessDay.ToUtc(to.Value);
+        return (fromUtc, toUtc);
     }
 }

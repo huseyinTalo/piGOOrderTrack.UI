@@ -24,15 +24,15 @@ A single-tenant cafe management web application. One admin manages categories, p
 | Mapping | **Mapster** (entity ↔ ViewModel/DTO) |
 | Validation | DataAnnotations on ViewModels |
 | Frontend | Razor Views + **Bootstrap 5** (responsive, mobile-first) — **self-hosted** in `wwwroot/lib` |
-| Interactivity | **Vanilla JS `fetch` (AJAX)** for the order screen + dashboard JSON endpoints |
-| Charts | **Chart.js** — **self-hosted** in `wwwroot/lib` (vendored `chart.umd.min.js`, no CDN) |
-| Heatmap | **Plain CSS Grid + color shading** (NO chartjs-chart-matrix plugin) |
+| Interactivity | **Vanilla JS `fetch` (AJAX)** for the order modal, floor plan + statistics JSON endpoints |
+| Statistics UI | **Card-based summary + tables** (NO Chart.js, NO heatmap — removed) |
+| Floor plan | **interact.js** (minimal self-hosted implementation in `wwwroot/lib/interactjs`) — see §14 |
 | Confirmations | SweetAlert2 (optional) — **self-hosted** in `wwwroot/lib` if used |
 | Hosting | Plesk (IIS / ASP.NET Core Module) |
 
 **Explicitly NOT used:** multi-tenancy, SignalR, PWA/service workers, real-time updates, tax/VAT calculation, multi-currency. Currency is Turkish Lira (₺), tax-free, simple decimals.
 
-**Client assets are self-hosted, not CDN.** Vendor Bootstrap (CSS + JS), Chart.js, and SweetAlert2 (if used) as static files under `wwwroot/lib/<name>/` and reference them with local `~/lib/...` paths. No runtime dependency on any external CDN — everything ships in the published output and works on a closed/offline network. Pin exact versions (don't track "latest").
+**Client assets are self-hosted, not CDN.** Vendor Bootstrap (CSS + JS), interact.js, and SweetAlert2 (if used) as static files under `wwwroot/lib/<name>/` and reference them with local `~/lib/...` paths. No runtime dependency on any external CDN — everything ships in the published output and works on a closed/offline network. Pin exact versions (don't track "latest").
 
 ---
 
@@ -42,9 +42,11 @@ A single-tenant cafe management web application. One admin manages categories, p
 2. **Product CRUD** — name, price, **category (required)**, and **optional stock tracking** (a per-product toggle). For stock-tracked products, stock follow-up (current quantity + movement history) appears in the product **details** view.
 3. **Region CRUD** — a region groups tables (soft delete).
 4. **Table CRUD** — each table belongs to a region (soft delete).
-5. **Order management** — a table holds one active order; an order may have a **name**; add product line-items (from a **category-grouped picker with a "Favorites" group of best-sellers**), cancel items, take payments, **transfer the order to another table (merging into that table's order if it already has one)**, and close the order.
+5. **Order management (modal + draft)** — a table holds one active order; an order may have a **name**; products are added from a **card-based, category-grouped picker with a leading "★ Favoriler" group of starred products** into a client-side **draft** that persists only on Save (§5.13); cancel items, take payments, **transfer the order to another table (merging into that table's order if it already has one)**, and close the order.
 6. **Payment Method CRUD** — e.g. Cash, Credit Card (soft delete).
-7. **Statistics dashboard** — visual charts (Chart.js) + a day×hour heatmap (CSS grid), **filterable by category**.
+7. **Card-based statistics** — revenue / collected / uncollected cards, payment-method breakdown, and a product sales report table, over a 06:00→03:00 business-day window (§6). No charts.
+8. **Closed orders** — list + 7-day back-office correction (§5.14).
+9. **Visual floor plan** — per-region responsive plan editor + live view (§14).
 
 ---
 
@@ -82,6 +84,7 @@ Name (string, required)
 Price (decimal(18,2), required)
 CategoryId (int, FK -> Category, REQUIRED)
 TrackStock (bool, default false)  // per-product stock-tracking toggle (the "separate button")
+IsStarred (bool, default false)   // manual "★ Favoriler" membership (§5.11), AJAX toggle on the product list
 StockQuantity (int, default 0)    // current stock; only meaningful/used when TrackStock == true
 IsDeleted (bool, default false)   // soft delete
 CreatedAt, UpdatedAt (DateTime)
@@ -142,6 +145,7 @@ Status (enum OrderStatus { Open = 0, Closed = 1, Merged = 2 })
 MergedIntoOrderId (int?, FK -> Order, nullable)  // set when this order was merged into another (audit)
 OpenedAt (DateTime)
 ClosedAt (DateTime?, null while Open)  // terminal timestamp: stamped on Close AND on Merge
+LastEditedAt (DateTime?, nullable)     // audit stamp for post-close corrections (§5.14)
 Table (Table)
 MergedIntoOrder (Order?)
 Items (ICollection<OrderItem>)
@@ -240,7 +244,7 @@ An **Open** order can be transferred from its current table to another table. Th
 ### 5.11 Product category
 Every product belongs to **exactly one** category (`CategoryId` is required). A category must exist before a product referencing it can be created. Categories use soft delete: a soft-deleted category is hidden from the new/edit-product category picker but is retained so historical products and statistics keep their category. Statistics can be filtered by category (see §6).
 
-The **order screen's product picker** presents selectable products **grouped by category**, plus a special virtual **"Favorites"** group (best-sellers) — see §6.5 and §10. "Favorites" is a computed quick-access group, **not** a real `Category`; products are never assigned to it and their real category is unchanged.
+The **order screen's product picker** presents selectable products **grouped by category**, plus a leading virtual **"★ Favoriler"** group of **manually starred** products (`Product.IsStarred == true`) — see §10 and §14. Each product has an `IsStarred` flag toggled via an AJAX star button on the product list. "Favoriler" is **not** a real `Category`; a starred product keeps and also appears in its real category. Soft-deleted products are excluded. (This replaces the earlier best-seller-based Favorites.)
 
 ### 5.12 Stock tracking (per-product, optional)
 Each product has a `TrackStock` flag, toggled by a **separate button/toggle** on the product create/edit form. Behavior:
@@ -255,39 +259,48 @@ Each product has a `TrackStock` flag, toggled by a **separate button/toggle** on
   - Every movement stores `ResultingStock` (post-change snapshot) so the details view can show a running history without recomputation.
 - Stock is independent of payments and of order closing; it changes at item add (decrement) and item cancel (restore) time only, consistent with the order-time basis in §6.
 
+### 5.13 Draft-based order entry (no order until Save)
+Order entry happens in a **Bootstrap 5 modal** on the live floor plan (§14), not on a separate page. Products tapped in the card-based picker accumulate in a **client-side draft**; **nothing is written** to the database until **Kaydet (Save)**. On Save (single transaction): if the table has no Open order, create `Order(Open)` + all draft items; if it has one, append the items to it. Stock decrement + `OrderSale` movements happen server-side at Save time, and all §5 invariants are re-validated there. Closing the modal without saving writes nothing. Once an order exists, payments (add/remove), item cancel, name edit and Close run in the same modal via the existing AJAX endpoints and **persist immediately** (they are not drafted).
+
+### 5.14 Editing closed orders (7-day back-office correction window)
+A **closed-orders list** page shows Closed orders (close time `dd/MM/yyyy HH:mm`, table, total, payment methods used). A Closed order whose `ClosedAt` is within the **last 7 days** can be **corrected** in a Bootstrap 5 modal: change payments (add / remove / change method) and cancel items. Older orders are **read-only**.
+
+- Edits are drafted client-side and applied in **one transaction** on Save.
+- A correction **does not re-occupy the table** and never creates a second Open order — the order **stays `Closed`**.
+- On Save, §5.4 (no overpayment) is re-validated and **`PaidAmount == TotalAmount` must hold** at the end (the order remains a validly closed order).
+- Cancelling a stock-tracked item restores stock + writes an `OrderCancelRestore` movement, as usual.
+- `Order.LastEditedAt` (nullable) is stamped as an audit marker.
+
 ### Worked example
 > 300 ₺ order, 300 ₺ paid (not yet closed). Admin wants to cancel a 50 ₺ item → would make TotalAmount 250 ₺ < PaidAmount 300 ₺ → **blocked** (Rule 5.4). Admin must first delete ≥ 50 ₺ of payments, then cancel. Alternatively: cancel items down to 0 ₺ with no payment → order closes with 0 revenue and the cancelled items recorded. If a cancelled item's product is stock-tracked, its stock is restored on cancel.
 
 ---
 
-## 6. Statistics & Dashboard
+## 6. Statistics (card-based — NO charts)
 
-All aggregation runs **server-side** (LINQ/EF projections into DTOs); the controller sends ready JSON to Chart.js. No heavy client-side computation.
+**There are no charts and no heatmap.** Chart.js is not used and is not vendored. All statistics are **cards and tables**, computed **server-side** (LINQ/EF projections into DTOs) and delivered as compact JSON to vanilla-JS views.
 
 ### 6.1 Time basis
-Sales-time analyses (revenue over time, best-selling products, heatmap, cancellation breakdown, by-category breakdown) are keyed by **`OrderItem.CreatedAt`** — the moment each product was ordered, **not** the order's close time. Closing time (`ClosedAt`) is stored separately and is not the basis for these statistics.
+- Sales figures (revenue, product sales report) are keyed by **`OrderItem.CreatedAt`** over **Active** items only — the moment each product was ordered, not the close time.
+- Payment figures (collected amounts, per-method breakdown) are keyed by **`Payment.PaidAt`**.
 
-- An item counts toward sales as soon as it is ordered (independent of whether the parent order is later closed), attributed to its `CreatedAt`.
-- Payment-method distribution is the one exception: it is keyed by **`Payment.PaidAt`**, since it reflects amounts actually collected per method.
+### 6.2 Business-day window (default filter)
+The default statistics window is the **business day: 06:00 → 03:00 the next day** (local time). Times between **00:00 and 03:00 belong to the previous calendar day's** business day. The helper `BusinessDay` computes the current window and converts local filter inputs to UTC (timestamps are stored in UTC, unchanged).
 
-### 6.2 Charts (Chart.js)
-- **Revenue over time** — line or bar; daily / weekly / monthly. Sum of **Active** items' `LineTotal`, bucketed by `OrderItem.CreatedAt`.
-- **Best-selling products** — bar; by quantity and by revenue; bucketed by item ordered time.
-- **Sales by category** — bar/pie; revenue and/or quantity grouped by the product's category (via `Product.CategoryId`). Enabled by §5.11.
-- **Payment method distribution** — pie/doughnut; total amount collected per method (by `Payment.PaidAt`).
-- **Cancellation statistics** — (a) total cancelled **amount** ("X ₺ of products cancelled") and (b) cancelled **products** breakdown (which product, how much/how many), bucketed by item ordered time. **Not** crossed with payment method.
+### 6.3 Cards (default: today's business day, so far)
+- **Ciro (Revenue)** = sum of Active items' `LineTotal` in the window.
+- **Alınan ödeme (Collected)** = sum of `Payment.Amount` in the window.
+- **Alınmamış ödeme (Uncollected)** = Ciro − Alınan (i.e. the remaining amount of open orders).
+- **Payment-method breakdown** = collected amount per `PaymentMethod`, each as its own card/row.
 
-### 6.3 Heatmap (CSS Grid)
-A 7 (day-of-week) × 24 (hour) grid built with plain CSS Grid. Each of the 168 cells is shaded by intensity (order-item count or revenue, by `OrderItem.CreatedAt`) using a color ramp (light → dark). No charting plugin. Respects the active category filter.
+### 6.4 Filter
+An optional **date + time range** (from/to) can replace the default business-day window; the same cards are recomputed for that range.
 
-### 6.4 Filters
-Presets **Today / This Week / This Month** plus a **custom date range**. Filters can also narrow to specific **hours**, and to a **category** (all categories, or one/several specific categories). All charts and the heatmap respond to the active filters when requested. By default the heatmap shows the full day×hour grid across all categories.
+### 6.5 Product sales report
+A separate statistic: for a selected date range, a **table** of which product sold how much — columns: **product, category, quantity sold, revenue**. Based on `OrderItem.CreatedAt`, Active items only. Its default window is also the 06:00→03:00 business day and can be changed.
 
-### 6.5 Best-sellers (powers the order-screen "Favorites")
-`StatisticsService` exposes a reusable **`GetTopProducts(n, window)`** that returns the top `n` products ranked by total sold quantity (sum of **Active** `OrderItem.Quantity`, bucketed by `OrderItem.CreatedAt`), excluding soft-deleted products. This single method powers both the **Best-selling products** chart (§6.2) and the order screen's **"Favorites"** quick-access group (§10).
-
-- Suggested defaults for the Favorites group: `n = 12`, `window = all-time` (stable and predictable for a cafe). The window can be changed to recent (e.g. last 30 days) if current popularity is preferred.
-- Note: `Merged` orders contribute nothing here — they hold no items (their items were reassigned to the target order). Any closed-order **listing** view (if added) should filter `Status == Closed` to avoid showing merged shells.
+### 6.6 Date/time display format (app-wide)
+All displayed dates use **`dd/MM/yyyy`** and times **`HH:mm`** (seconds are irrelevant). Use the shared helpers (`DateDisplay` in C#, `formatDate`/`formatTime`/`formatDateTime` in `site.js`). Display-only — stored `DateTime` values are untouched.
 
 ---
 
@@ -306,7 +319,7 @@ Use **ASP.NET Core Identity** with cookie authentication, kept minimal:
 - **Single ASP.NET Core MVC project**, organized by folders — no separate class-library projects. Simplest to build, easiest to publish on Plesk, and ample for one admin.
 - **Internal layering:** thin **Controllers** → **Services** (all business logic and the §5 invariants) → EF Core **`DbContext`** (data). **No repository / Unit-of-Work** abstraction — `DbContext` already is one; services use it directly.
 - **Server-rendered Razor** for CRUD pages (Categories, Products, Regions, Tables, Payment Methods) using classic GET views + POST actions.
-- **AJAX-driven order screen and dashboard.** The order screen calls **JSON endpoints** via `fetch` to add/cancel items, add/remove payments, transfer, and close — updating **Total / Paid / Remaining / stock** live, with no full page reloads. The dashboard calls JSON endpoints to feed Chart.js and the heatmap. These JSON endpoints are action methods on the same controllers (e.g. `OrdersController`, `DashboardController`) returning `JsonResult`/`IActionResult`.
+- **AJAX-driven order modal, floor plan and statistics.** The order modal calls **JSON endpoints** via `fetch` to save the draft, cancel items, add/remove payments, transfer, and close — updating **Total / Paid / Remaining / stock** live, with no full page reloads. The statistics page calls JSON endpoints for the summary cards and product sales report. These JSON endpoints are action methods on the same controllers (e.g. `OrdersController`, `DashboardController`, `FloorPlanController`) returning `JsonResult`/`IActionResult`.
 - **Mapping:** Mapster between entities and ViewModels/DTOs. **Validation:** DataAnnotations on ViewModels.
 - **DI lifetimes:** `DbContext` and all services registered **Scoped**.
 - **Controllers stay thin:** validate input, call a service, return a View or JSON. No business rules in controllers — they live in `OrderService` / `StockService` / `StatisticsService`.
@@ -347,7 +360,7 @@ CafeManagement/
 │   └── Shared/  (_Layout.cshtml, _ValidationScriptsPartial.cshtml)
 ├── wwwroot/
 │   ├── css/   js/ (chart configs, heatmap render, order-screen fetch)
-│   └── lib/   (SELF-HOSTED vendor files: bootstrap/, chartjs/, sweetalert2/)
+│   └── lib/   (SELF-HOSTED vendor files: bootstrap/, interactjs/, sweetalert2/)
 ├── appsettings.json   (+ appsettings.Production.json)
 ├── web.config         (ASP.NET Core Module for Plesk/IIS)
 └── Program.cs
@@ -380,9 +393,12 @@ The **order screen's product-picker** is fed by a JSON endpoint (e.g. on `Orders
 - **Category management:** simple CRUD list. At least one category must exist before products can be added.
 - **Product create/edit:** required **category** dropdown; a **separate "Track stock" toggle/button** — when ON, reveal an initial **stock quantity** input; when OFF, stock is hidden entirely.
 - **Product details view:** for stock-tracked products, a **stock tracking** section showing current quantity, a **manual adjust/restock** control, and the **movement history** (date, reason, change, resulting stock). Non-tracked products show no stock section.
-- **Tables view:** a visual grid grouped by region; color-code free vs occupied tables. Tapping a table opens its order screen.
-- **Order screen:** edit order **name**; a **product picker grouped by category** for adding items — each category is a tab/section, plus a leading **"Favorites"** group listing the best-selling products (§6.5) for fast one-tap adding; add products with quantity → running **Total**; for stock-tracked products show available stock and block/warn when insufficient (§5.12); list items with a per-item **Cancel**; add payments (amount + method) → show **Paid / Remaining**; a **Transfer** action to move the order to another table — the target may be **free** (simple move) or **occupied** (the two orders **merge**, per §5.10); a **Close** button disabled until `Remaining == 0` (per §5.5). All these actions run via **AJAX (`fetch` → JSON endpoints)** and update the screen in place, without full page reloads.
-- **Dashboard:** date/hour presets + custom range + a **category filter** applied to all charts and the heatmap.
+- **Tables view = live floor plan (§14):** the default landing page; per-region plan panels, color-coded free vs occupied tables with seat dots. Tapping a table opens the **order modal** (no separate page).
+- **Order modal (Bootstrap 5, on the live floor plan):** product picker rendered as **cards grouped by category** with a leading **"★ Favoriler"** group of starred products (§5.11); tapping a card adds it to a **client-side draft** (with quantity) → running draft total; **nothing persists until Kaydet** (§5.13). For stock-tracked products show available stock and block when insufficient (§5.12). Once the order exists: edit order **name**, per-item **Cancel**, add/remove payments (amount + method) → **Total / Paid / Remaining**, and a **Close** button disabled until `Remaining == 0` (§5.5) — these persist immediately via **AJAX (`fetch` → JSON endpoints)**, no full page reloads. (Transfer/merge per §5.10 remains available via the order endpoints.)
+- **Product list:** an AJAX **star toggle** per row to mark/unmark Favorites (§5.11).
+- **Closed orders page:** list + 7-day correction modal per §5.14.
+- **Statistics page:** card-based summary + product sales report per §6 (no charts).
+- **Date/time display:** `dd/MM/yyyy HH:mm` everywhere (§6.6).
 - **SweetAlert2** for delete/cancel/transfer/close/stock-adjust confirmations (optional, lightweight).
 - **Currency:** Turkish Lira `₺`, two decimals, tax-free. Format consistently (e.g. `120,00 ₺`).
 - Keep pages light; paginate long product/order lists.
@@ -403,10 +419,10 @@ The **order screen's product-picker** is fed by a JSON endpoint (e.g. on `Orders
 
 ## 12. Performance Priorities
 
-Performance and visual statistics are the stated top priorities. Concretely:
-- Server-side aggregation with **projection + `AsNoTracking()`**; never pull full entity graphs for charts.
+Performance and clear statistics are the stated top priorities. Concretely:
+- Server-side aggregation with **projection + `AsNoTracking()`**; never pull full entity graphs for stats.
 - Use the **indexes** in §9; verify stats queries are sargable (filter on indexed `OrderItem.CreatedAt`, `Status`, `Product.CategoryId`, etc.).
-- Send compact JSON to Chart.js; do shaping on the server.
+- Send compact JSON to the card/table views; do shaping on the server.
 - Paginate lists; lazy-load nothing heavy on the dashboard.
 - (Optional, only if a dashboard query proves slow) cache aggregate results briefly — but start simple, measure first.
 
@@ -421,8 +437,40 @@ Performance and visual statistics are the stated top priorities. Concretely:
 5. **PaymentMethod** CRUD (soft delete).
 6. **OrderService** + Orders: open order (optional name), edit name, add items via the **category-grouped picker** (freeze price, stamp `CreatedAt`, **decrement stock + OrderSale movement** for tracked products, block if insufficient), cancel items (**restore stock + OrderCancelRestore movement**) — enforce §5 invariants.
 7. Payments: add/remove with the no-overpayment invariant; **transfer/merge** between tables (§5.10); **Close** logic.
-8. **StatisticsService** (incl. **`GetTopProducts`**) + Dashboard charts (Chart.js, keyed by item ordered time) + **sales-by-category** chart + filters incl. **category filter**; wire `GetTopProducts` into the picker's **"Favorites"** group.
-9. **Heatmap** (CSS grid).
+8. **StatisticsService** + card-based statistics page (§6): summary cards, payment-method breakdown, product sales report, business-day window + custom date/time filter. Wire `IsStarred` into the picker's **"★ Favoriler"** group.
+9. **Floor plan** (§14) + order modal with draft (§5.13) + closed-order list & correction (§5.14).
 10. Responsive polish, currency formatting, deployment config (web.config, Production settings).
 
 Implement and test §5 rules early and thoroughly (unit tests on OrderService recommended, especially the §5.4 no-overpayment and §5.12 stock invariants) — they are the most error-prone part of the system.
+
+---
+
+## 14. Visual Floor Plan
+
+DOM-based (no canvas): each table is an absolutely positioned `<div>` inside its region's container. Drag/resize via a minimal **self-hosted interact.js** implementation (`wwwroot/lib/interactjs/interact.min.js`, Pointer Events, mouse + touch).
+
+### 14.1 Data model
+- `Region.GridWidth` / `GridHeight` (defaults 600×400) — each region renders its **own grid container**.
+- `Table.PosX/PosY` — **logical coordinates relative to the owning region's container** (not a shared plan); `Width/Height/Rotation`, `Shape` (`Rectangle=0, Circle=1`), `Seats` (nullable).
+
+### 14.2 Single editor page (`FloorPlan/Index`)
+Region add/rename/resize/delete **and** table add/edit/delete **and** drag/resize layout all live on **one page**; every operation goes through the AJAX→JSON pattern (`FloorPlanController` → `FloorPlanService`). There are no separate Region/Table CRUD pages or controllers. Inter-region moves via the region dropdown in the table edit panel. Layout changes batch-save via `SaveLayout` (server clamps positions/sizes to the region's grid bounds).
+
+### 14.3 Live view (`FloorPlan/Live`) — default landing page
+Per-region panels; free/occupied color coding; tapping a table opens the **order modal** (§5.13). Occupancy refreshes after save/close.
+
+### 14.4 Seat visualization
+`Seats` renders as small **dots on the table shape's perimeter** in BOTH editor and live view — rectangles distribute dots along the four edges (perimeter walk), circles place them around the circumference (trigonometry). The order modal header shows a seat-count badge.
+
+### 14.5 Grid — fixed 1px (no selector)
+The grid step is a **fixed 1px** for both the visual grid and snapping (there is no grid-size selector). Snapping to 1px = rounding to integers in logical coordinates; a 1px visual grid has no visible pattern, so containers use a plain background. Snap origin is the container's top-left (0,0).
+
+### 14.6 Responsive scaling + drift-free drag (edit AND live)
+Both the editor and the live view scale **each region's grid to its card width, preserving aspect ratio**, via a `transform: scale()` wrapper (`transform-origin: top left`). Positions always stay in **logical units**; only rendering is scaled.
+
+Because the editor is scaled, interact.js pointer deltas must be converted from screen to logical space. The drift-free drag model:
+1. On every `dragmove`: `logical = el.offsetLeft/offsetTop + event.dx/dy ÷ currentScale` (`offsetLeft/Top` are unaffected by `transform`, so they ARE the logical position).
+2. Snap to the 1px grid and **round to an integer**.
+3. Assign directly to `style.left/top` (single positioning model — never mix in `transform: translate` for positioning, never accumulate deltas in `dataset`).
+
+Resize uses the same scale-compensated incremental deltas. This supersedes the earlier "no scale in edit mode" rule: edit mode is scaled AND drift-free.
