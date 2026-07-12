@@ -675,17 +675,20 @@ public class OrderService : IOrderService
                 return OrderServiceResult.Fail("Silinecek ödeme bulunamadı.");
             }
 
+            // Soft delete ONLY — do not remove from the tracked navigation collection:
+            // that would sever the required Order↔Payment relationship and make EF try
+            // to null the non-nullable OrderId FK. The Paid == Total check below
+            // excludes IsDeleted rows instead.
             payment.IsDeleted = true;
             payment.DeletedAt = now;
             payment.DeleteReason = remove.Reason.Trim();
-            order.Payments.Remove(payment);   // excluded from the Paid == Total check below
         }
 
         // 3) Change payment methods
         var validMethodIds = await _db.PaymentMethods.IgnoreQueryFilters().Select(pm => pm.Id).ToListAsync();
         foreach (var change in request.ChangePaymentMethods ?? new List<ChangePaymentMethodDto>())
         {
-            var payment = order.Payments.FirstOrDefault(p => p.Id == change.PaymentId);
+            var payment = order.Payments.FirstOrDefault(p => p.Id == change.PaymentId && !p.IsDeleted);
             if (payment is null)
             {
                 return OrderServiceResult.Fail("Yöntemi değiştirilecek ödeme bulunamadı.");
@@ -724,8 +727,9 @@ public class OrderService : IOrderService
         }
 
         // Final invariant: order stays Closed, so PaidAmount must equal TotalAmount (§5.4 + §5.5).
+        // Soft-deleted payments (including ones just marked above) never count.
         var totalAmount = order.Items.Where(i => i.Status == OrderItemStatus.Active).Sum(i => i.Quantity * i.UnitPriceAtSale);
-        var paidAmount = order.Payments.Sum(p => p.Amount);
+        var paidAmount = order.Payments.Where(p => !p.IsDeleted).Sum(p => p.Amount);
 
         if (paidAmount != totalAmount)
         {
