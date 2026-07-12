@@ -41,6 +41,39 @@ public static class DbInitializer
     }
 
     /// <summary>
+    /// Seeds the system "İndirim" (Discount) payment method. It is marked IsSystem,
+    /// cannot be deleted, and a soft-deleted copy is restored on startup.
+    /// </summary>
+    public static async Task SeedSystemPaymentMethodsAsync(IServiceProvider services)
+    {
+        var db = services.GetRequiredService<ApplicationDbContext>();
+
+        var discount = await db.PaymentMethods
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(pm => pm.Name == "İndirim");
+
+        var now = DateTime.UtcNow;
+        if (discount is null)
+        {
+            db.PaymentMethods.Add(new PaymentMethod
+            {
+                Name = "İndirim",
+                IsSystem = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+            await db.SaveChangesAsync();
+        }
+        else if (!discount.IsSystem || discount.IsDeleted)
+        {
+            discount.IsSystem = true;
+            discount.IsDeleted = false;
+            discount.UpdatedAt = now;
+            await db.SaveChangesAsync();
+        }
+    }
+
+    /// <summary>
     /// One-time auto-layout: spreads tables sitting at (0,0) within their own region grid.
     /// Groups by RegionId so each region's tables are arranged independently.
     /// </summary>

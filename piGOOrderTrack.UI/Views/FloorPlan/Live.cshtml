@@ -140,8 +140,10 @@ function renderTabs() {
         el.style.width = t.width + 'px';
         el.style.height = t.height + 'px';
         el.style.borderRadius = isCircle ? '50%' : '6px';
+        // Order name (when set) replaces the table name; reverts on close since
+        // only open orders carry openOrderName.
         const nameSpan = document.createElement('span');
-        nameSpan.textContent = t.name;
+        nameSpan.textContent = t.isOccupied && t.openOrderName ? t.openOrderName : t.name;
         el.appendChild(nameSpan);
         if (t.isOccupied && t.openedAt) {
             const timer = document.createElement('span');

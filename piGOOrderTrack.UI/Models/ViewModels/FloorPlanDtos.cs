@@ -28,6 +28,7 @@ public class FloorPlanTableDto
     public bool IsOccupied { get; set; }
     public int? OpenOrderId { get; set; }
     public DateTime? OpenedAt { get; set; }   // UTC; drives the client-side occupancy timer
+    public string? OpenOrderName { get; set; }  // when set, shown INSTEAD of the table name on the live plan
 }
 
 public class FloorPlanDataDto

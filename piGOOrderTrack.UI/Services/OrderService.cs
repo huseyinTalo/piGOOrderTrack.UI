@@ -147,8 +147,13 @@ public class OrderService : IOrderService
         return OrderServiceResult.Ok((await GetOrderAsync(orderId))!);
     }
 
-    public async Task<OrderServiceResult> CancelItemAsync(int orderItemId)
+    public async Task<OrderServiceResult> CancelItemAsync(int orderItemId, string? reason)
     {
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5)
+        {
+            return OrderServiceResult.Fail("İptal açıklaması zorunludur (en az 5 karakter).");
+        }
+
         var item = await _db.OrderItems
             .Include(i => i.Order).ThenInclude(o => o.Items)
             .Include(i => i.Order).ThenInclude(o => o.Payments)
@@ -182,6 +187,7 @@ public class OrderService : IOrderService
         var now = DateTime.UtcNow;
         item.Status = OrderItemStatus.Cancelled;
         item.CancelledAt = now;
+        item.CancelReason = reason.Trim();
 
         if (item.Product.TrackStock)
         {
@@ -203,7 +209,7 @@ public class OrderService : IOrderService
         return OrderServiceResult.Ok((await GetOrderAsync(item.OrderId))!);
     }
 
-    public async Task<OrderServiceResult> AddPaymentAsync(int orderId, int paymentMethodId, decimal amount)
+    public async Task<OrderServiceResult> AddPaymentAsync(int orderId, int paymentMethodId, decimal amount, List<int>? markedOrderItemIds = null)
     {
         if (amount <= 0)
         {
@@ -239,12 +245,29 @@ public class OrderService : IOrderService
             return OrderServiceResult.Fail($"Ödeme toplam tutarı aşamaz. Kalan: {totalAmount - paidAmount:N2} ₺.");
         }
 
+        // Visual strike-through marking only (§5.3 amount-based model unchanged):
+        // keep only ids that actually belong to this order's active items.
+        string? markedCsv = null;
+        if (markedOrderItemIds is { Count: > 0 })
+        {
+            var validIds = order.Items
+                .Where(i => i.Status == OrderItemStatus.Active)
+                .Select(i => i.Id)
+                .ToHashSet();
+            var kept = markedOrderItemIds.Where(validIds.Contains).Distinct().ToList();
+            if (kept.Count > 0)
+            {
+                markedCsv = string.Join(',', kept);
+            }
+        }
+
         _db.Payments.Add(new Payment
         {
             OrderId = orderId,
             PaymentMethodId = paymentMethodId,
             Amount = amount,
-            PaidAt = DateTime.UtcNow
+            PaidAt = DateTime.UtcNow,
+            MarkedOrderItemIds = markedCsv
         });
 
         await _db.SaveChangesAsync();
@@ -252,8 +275,13 @@ public class OrderService : IOrderService
         return OrderServiceResult.Ok((await GetOrderAsync(orderId))!);
     }
 
-    public async Task<OrderServiceResult> RemovePaymentAsync(int paymentId)
+    public async Task<OrderServiceResult> RemovePaymentAsync(int paymentId, string? reason)
     {
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5)
+        {
+            return OrderServiceResult.Fail("Silme açıklaması zorunludur (en az 5 karakter).");
+        }
+
         var payment = await _db.Payments.Include(p => p.Order).FirstOrDefaultAsync(p => p.Id == paymentId);
         if (payment is null)
         {
@@ -266,7 +294,12 @@ public class OrderService : IOrderService
         }
 
         var orderId = payment.OrderId;
-        _db.Payments.Remove(payment);
+        // Soft delete: kept for the deleted-payments report; excluded from PaidAmount
+        // and statistics by the global query filter. Strike-through markings tied to
+        // this payment disappear with it (visual undo).
+        payment.IsDeleted = true;
+        payment.DeletedAt = DateTime.UtcNow;
+        payment.DeleteReason = reason.Trim();
         await _db.SaveChangesAsync();
 
         return OrderServiceResult.Ok((await GetOrderAsync(orderId))!);
@@ -403,38 +436,6 @@ public class OrderService : IOrderService
         }
 
         return groups;
-    }
-
-    public async Task<List<TableBoardRegionDto>> GetTableBoardAsync()
-    {
-        var tables = await _db.Tables
-            .AsNoTracking()
-            .Include(t => t.Region)
-            .OrderBy(t => t.Region.Name).ThenBy(t => t.Name)
-            .ToListAsync();
-
-        var openOrders = await _db.Orders
-            .AsNoTracking()
-            .Where(o => o.Status == OrderStatus.Open)
-            .Select(o => new { o.Id, o.TableId })
-            .ToListAsync();
-
-        var openOrderByTable = openOrders.ToDictionary(o => o.TableId, o => o.Id);
-
-        return tables
-            .GroupBy(t => t.Region.Name)
-            .Select(g => new TableBoardRegionDto
-            {
-                RegionName = g.Key,
-                Tables = g.Select(t => new TableBoardItemDto
-                {
-                    Id = t.Id,
-                    Name = t.Name,
-                    IsOccupied = openOrderByTable.ContainsKey(t.Id),
-                    OpenOrderId = openOrderByTable.TryGetValue(t.Id, out var orderId) ? orderId : null
-                }).ToList()
-            })
-            .ToList();
     }
 
     public async Task<OrderServiceResult> SaveDraftAsync(int tableId, string? name, List<DraftItemDto> items)
@@ -621,10 +622,15 @@ public class OrderService : IOrderService
             }
         }
 
-        // 1) Cancel items
-        foreach (var itemId in request.CancelItemIds ?? new List<int>())
+        // 1) Cancel items (reason required, min 5 chars — §5.6)
+        foreach (var cancel in request.CancelItems ?? new List<CancelItemDraftDto>())
         {
-            var item = order.Items.FirstOrDefault(i => i.Id == itemId);
+            if (string.IsNullOrWhiteSpace(cancel.Reason) || cancel.Reason.Trim().Length < 5)
+            {
+                return OrderServiceResult.Fail("İptal açıklaması zorunludur (en az 5 karakter).");
+            }
+
+            var item = order.Items.FirstOrDefault(i => i.Id == cancel.OrderItemId);
             if (item is null)
             {
                 return OrderServiceResult.Fail("İptal edilecek kalem bulunamadı.");
@@ -637,6 +643,7 @@ public class OrderService : IOrderService
 
             item.Status = OrderItemStatus.Cancelled;
             item.CancelledAt = now;
+            item.CancelReason = cancel.Reason.Trim();
 
             if (item.Product.TrackStock)
             {
@@ -654,17 +661,24 @@ public class OrderService : IOrderService
             }
         }
 
-        // 2) Remove payments
-        foreach (var paymentId in request.RemovePaymentIds ?? new List<int>())
+        // 2) Remove payments (reason required, min 5 chars; soft delete for the report)
+        foreach (var remove in request.RemovePayments ?? new List<RemovePaymentDraftDto>())
         {
-            var payment = order.Payments.FirstOrDefault(p => p.Id == paymentId);
+            if (string.IsNullOrWhiteSpace(remove.Reason) || remove.Reason.Trim().Length < 5)
+            {
+                return OrderServiceResult.Fail("Silme açıklaması zorunludur (en az 5 karakter).");
+            }
+
+            var payment = order.Payments.FirstOrDefault(p => p.Id == remove.PaymentId);
             if (payment is null)
             {
                 return OrderServiceResult.Fail("Silinecek ödeme bulunamadı.");
             }
 
-            _db.Payments.Remove(payment);
-            order.Payments.Remove(payment);
+            payment.IsDeleted = true;
+            payment.DeletedAt = now;
+            payment.DeleteReason = remove.Reason.Trim();
+            order.Payments.Remove(payment);   // excluded from the Paid == Total check below
         }
 
         // 3) Change payment methods
@@ -783,7 +797,12 @@ public class OrderService : IOrderService
                     PaymentMethodId = p.PaymentMethodId,
                     PaymentMethodName = p.PaymentMethod.Name,
                     Amount = p.Amount,
-                    PaidAt = p.PaidAt
+                    PaidAt = p.PaidAt,
+                    IsDiscount = p.PaymentMethod.IsSystem,
+                    MarkedOrderItemIds = string.IsNullOrEmpty(p.MarkedOrderItemIds)
+                        ? new List<int>()
+                        : p.MarkedOrderItemIds.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                            .Select(int.Parse).ToList()
                 })
                 .ToList()
         };

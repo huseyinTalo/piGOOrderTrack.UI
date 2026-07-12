@@ -22,6 +22,7 @@ public class AddItemRequest
 public class CancelItemRequest
 {
     public int OrderItemId { get; set; }
+    public string? Reason { get; set; }          // required, min 5 chars (§5.6)
 }
 
 public class AddPaymentRequest
@@ -29,11 +30,13 @@ public class AddPaymentRequest
     public int OrderId { get; set; }
     public int PaymentMethodId { get; set; }
     public decimal Amount { get; set; }
+    public List<int>? MarkedOrderItemIds { get; set; }   // VISUAL strike-through marking only
 }
 
 public class RemovePaymentRequest
 {
     public int PaymentId { get; set; }
+    public string? Reason { get; set; }          // required, min 5 chars; payment is soft-deleted
 }
 
 public class TransferOrderRequest
@@ -64,10 +67,22 @@ public class ClosedOrderEditRequest
 {
     public int OrderId { get; set; }
     public List<DraftItemDto>? AddItems { get; set; }
-    public List<int>? CancelItemIds { get; set; }
-    public List<int>? RemovePaymentIds { get; set; }
+    public List<CancelItemDraftDto>? CancelItems { get; set; }
+    public List<RemovePaymentDraftDto>? RemovePayments { get; set; }
     public List<ChangePaymentMethodDto>? ChangePaymentMethods { get; set; }
     public List<AddPaymentDraftDto>? AddPayments { get; set; }
+}
+
+public class CancelItemDraftDto
+{
+    public int OrderItemId { get; set; }
+    public string? Reason { get; set; }          // required, min 5 chars
+}
+
+public class RemovePaymentDraftDto
+{
+    public int PaymentId { get; set; }
+    public string? Reason { get; set; }          // required, min 5 chars
 }
 
 public class ChangePaymentMethodDto

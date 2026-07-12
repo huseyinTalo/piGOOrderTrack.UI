@@ -35,6 +35,20 @@ public class DashboardController : Controller
     }
 
     [HttpGet]
+    public async Task<IActionResult> CancelledItems(DateTime? from, DateTime? to)
+    {
+        var (fromUtc, toUtc) = ResolveWindow(from, to);
+        return Json(await _statisticsService.GetCancelledItemsAsync(fromUtc, toUtc));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> DeletedPayments(DateTime? from, DateTime? to)
+    {
+        var (fromUtc, toUtc) = ResolveWindow(from, to);
+        return Json(await _statisticsService.GetDeletedPaymentsAsync(fromUtc, toUtc));
+    }
+
+    [HttpGet]
     public async Task<IActionResult> Categories()
     {
         return Json(await _statisticsService.GetCategoryOptionsAsync());

@@ -13,6 +13,12 @@ public interface IStatisticsService
     /// <summary>Product sales report for [fromUtc, toUtc): quantity + revenue per product (Active items by CreatedAt). Optional category filter.</summary>
     Task<List<ProductSalesRowDto>> GetProductSalesAsync(DateTime fromUtc, DateTime toUtc, int? categoryId = null);
 
+    /// <summary>Cancelled items in [fromUtc, toUtc) by CancelledAt — separate report table, excluded from money stats.</summary>
+    Task<List<CancelledItemRowDto>> GetCancelledItemsAsync(DateTime fromUtc, DateTime toUtc);
+
+    /// <summary>Soft-deleted payments in [fromUtc, toUtc) by DeletedAt — separate report table, excluded from money stats.</summary>
+    Task<List<DeletedPaymentRowDto>> GetDeletedPaymentsAsync(DateTime fromUtc, DateTime toUtc);
+
     /// <summary>Active (non-deleted) categories for the report filter.</summary>
     Task<List<CategoryOptionViewModel>> GetCategoryOptionsAsync();
 }

@@ -37,7 +37,7 @@ public class PaymentMethodService : IPaymentMethodService
         return await _db.PaymentMethods
             .AsNoTracking()
             .OrderBy(pm => pm.Name)
-            .Select(pm => new PaymentMethodOptionViewModel { Id = pm.Id, Name = pm.Name })
+            .Select(pm => new PaymentMethodOptionViewModel { Id = pm.Id, Name = pm.Name, IsSystem = pm.IsSystem })
             .ToListAsync();
     }
 
@@ -75,6 +75,11 @@ public class PaymentMethodService : IPaymentMethodService
         if (paymentMethod is null)
         {
             return false;
+        }
+
+        if (paymentMethod.IsSystem)
+        {
+            return false;   // system methods ("İndirim") cannot be deleted
         }
 
         paymentMethod.IsDeleted = true;

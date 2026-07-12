@@ -131,6 +131,7 @@ Orders (ICollection<Order>)
 ```
 Id (int, PK)
 Name (string, required)           // "Nakit", "Kredi Kartı", ...
+IsSystem (bool, default false)    // seeded system method ("İndirim"); cannot be deleted (§5.15)
 IsDeleted (bool, default false)
 CreatedAt, UpdatedAt (DateTime)
 Payments (ICollection<Payment>)
@@ -167,6 +168,7 @@ UnitPriceAtSale (decimal(18,2))   // FROZEN copy of Product.Price at the moment 
 Status (enum OrderItemStatus { Active = 0, Cancelled = 1 })
 CreatedAt (DateTime)              // *** the moment the product was ordered — primary stats timestamp ***
 CancelledAt (DateTime?)
+CancelReason (string?)            // REQUIRED (min 5 chars) when cancelling (§5.6)
 Order (Order)
 Product (Product)
 
@@ -182,9 +184,14 @@ OrderId (int, FK -> Order)
 PaymentMethodId (int, FK -> PaymentMethod)
 Amount (decimal(18,2), > 0)
 PaidAt (DateTime)
+IsDeleted (bool, default false)   // SOFT delete — deleted payments are kept for the report (§5.6)
+DeletedAt (DateTime?)
+DeleteReason (string?)            // REQUIRED (min 5 chars) when deleting
+MarkedOrderItemIds (string?)      // CSV of OrderItem ids — VISUAL strike-through marking only (§5.13)
 Order (Order)
 PaymentMethod (PaymentMethod)
 ```
+Global query filter `!IsDeleted` on Payment: deleted payments never count toward PaidAmount or any money statistic; only the deleted-payments report reads them (IgnoreQueryFilters).
 
 Four timestamps drive the analyses: `OrderItem.CreatedAt`, `Order.OpenedAt`, `Order.ClosedAt`, `Payment.PaidAt`. The **product-ordered time** (`OrderItem.CreatedAt`) is the basis for sales-time statistics (see §6).
 
@@ -216,8 +223,10 @@ An order can be closed only when **`PaidAmount == TotalAmount`** (fully covered)
 - **No auto-close** — even when fully covered, the order stays Open until the admin presses Close. The Close action must be **disabled/blocked** unless `RemainingAmount == 0`.
 - Closing stamps `ClosedAt`. The closing time is independent of the items' ordered times (which drive statistics).
 
-### 5.6 Cancellation
-Cancellation is at the **item level**. Cancelling sets `Status = Cancelled`, stamps `CancelledAt`, and removes the item's amount from the total. Cancelled items are never deleted — they are kept for statistics. (If the product is stock-tracked, cancelling also restores stock — see §5.12.)
+### 5.6 Cancellation & payment deletion (reason REQUIRED, min 5 chars)
+Cancellation is at the **item level**. Cancelling sets `Status = Cancelled`, stamps `CancelledAt`, stores the **mandatory `CancelReason` (min 5 characters, validated server-side)** and removes the item's amount from the total. Cancelled items are never deleted — they feed the cancelled-items report (§6.5) but are **removed from the order modal's item/summary tables** and contribute to **no money statistic**. (If the product is stock-tracked, cancelling also restores stock — see §5.12.)
+
+Deleting a payment likewise requires a **mandatory `DeleteReason` (min 5 characters)** and is a **soft delete** (`IsDeleted`, `DeletedAt`): the row is kept for the deleted-payments report but never counts toward `PaidAmount`, Collected or the method breakdown, and disappears from the modal's payment list.
 
 ### 5.7 Soft delete everywhere
 Category, Region, Table, Product, and PaymentMethod use `IsDeleted` (soft delete). The CRUD "delete" action sets `IsDeleted = true`; it never removes the row, so historical orders and statistics stay intact. Deleted tables' statistics are preserved.
@@ -263,9 +272,15 @@ Each product has a `TrackStock` flag, toggled by a **separate button/toggle** on
 Order entry happens in a **Bootstrap 5 modal** on the live floor plan (§14), not on a separate page. The modal has three parts:
 
 1. **Product picker** — products as cards, **categories as separate nav-tabs**; the **default tab is "★ Favoriler"** (starred products, §5.11). Tapping a card adds to the draft (with quantity).
-2. **Order items (interactive)** — items listed **one row per item (ungrouped)**: product name, quantity, line total. Each row is **selectable** (tap/checkbox); the selected rows' sum prefills the payment amount box. **Per-item cancel (§5.6) lives here.**
-3. **Order summary (READ-ONLY, additional section)** — the same items shown **grouped by product** (e.g. "Çay ×3 — 90 ₺"). Purely informational: **no selection, no amount-prefill, no cancel, no interaction**. It complements — never replaces — the order-items section; both are visible at the same time.
-4. **Payment** — payment methods as **cards** (active methods only), a **"Tamamını Öde"** button that fills the amount box with the remaining total, and selected ORDER-ITEM rows (part 2) prefill the amount with their sum. **Amount prefill is convenience only** — which item was paid is never recorded; the §5.3 amount-based payment model is unchanged (no item↔payment link).
+2. **Order items (interactive, left column)** — items listed **one row per item (ungrouped)** in an aligned table: **product / quantity / unit price / line total**. **Unit-by-unit amount fill:** each tap on a row adds **ONE unit** of that product to the payment amount box (5 units = 5 taps fills all 5); tapping **once past the row's quantity resets that row's selection to 0** — there is no separate decrement button. **Per-item cancel (§5.6, reason required) lives here.** **Cancelled items are REMOVED from this table** (and from the summary) — they appear only in the cancelled-items report (§6.5).
+3. **Order summary (READ-ONLY, RIGHT column)** — the same items shown **grouped by product** in an aligned table (**product / quantity / unit price / amount**, e.g. "Çay ×3 — 90 ₺"). Purely informational: **no selection, no amount-prefill, no cancel, no interaction**. It complements — never replaces — the order-items section; both are visible at the same time.
+4. **Payment** — payment methods as **cards** (active methods only, incl. the dashed **"İndirim"** card §5.15 with its ₺/% toggle), a **"Tamamını Öde"** button that fills the amount box with the remaining total, and unit-selections in the ORDER-ITEMS table (part 2) prefill the amount. **Amount prefill is convenience only** — the §5.3 amount-based payment model is unchanged (no item↔payment link). Deleted payments disappear from the payment list (soft delete, §5.6).
+
+**Strike-through rule (VISUAL ONLY — no item↔payment link in the money model):**
+- **Rule A (default):** when the order is **Closed**, ALL items render struck-through.
+- **Rule B (exception):** if a payment was added **after selecting items** (full quantity selected), ONLY those items are struck — the item ids are remembered on that payment (`Payment.MarkedOrderItemIds`).
+- In every other case (Tamamını Öde, manually typed amount) nothing is struck until close.
+- **Deleting a payment un-strikes** the items it had marked.
 
 Products tapped in the picker accumulate in a **client-side draft**; **nothing is written** to the database until **Kaydet (Save)**. On Save (single transaction): if the table has no Open order, create `Order(Open)` + all draft items; if it has one, append the items to it. Stock decrement + `OrderSale` movements happen server-side at Save time, and all §5 invariants are re-validated there. Closing the modal without saving writes nothing. Once an order exists, payments (add/remove), item cancel, name edit and Close run in the same modal via the existing AJAX endpoints and **persist immediately** (they are not drafted).
 
@@ -277,6 +292,14 @@ A **closed-orders list** page shows Closed orders (close time `dd/MM/yyyy HH:mm`
 - On Save, §5.4 (no overpayment) is re-validated and **`PaidAmount == TotalAmount` must hold** at the end (the order remains a validly closed order).
 - Cancelling a stock-tracked item restores stock + writes an `OrderCancelRestore` movement, as usual.
 - `Order.LastEditedAt` (nullable) is stamped as an audit marker.
+
+### 5.15 Discount ("İndirim" — treated like a payment method)
+A seeded, **system** payment method named **"İndirim"** (`PaymentMethod.IsSystem == true`, cannot be deleted). A discount is applied from the payment section and stored as a normal `Payment` row with that method:
+
+- Two application paths: over the **whole bill** or over **selected order items**; in both, the operator may enter an **amount (₺)** or a **percentage** (% of the selection sum, or of the remaining total when nothing is selected — converted to an amount client-side).
+- A discount **does NOT reduce `TotalAmount`**; it **adds to `PaidAmount`** and is subject to §5.4 (no overpayment). Example: 300 ₺ order → 250 ₺ Cash + 50 ₺ İndirim → Paid == Total == 300 → order can close.
+- **No reason/explanation is asked** when applying a discount.
+- Statistics (§6.3): discounts are **excluded from Collected**; they appear as their **own card** and as their own row in the method breakdown.
 
 ### Worked example
 > 300 ₺ order, 300 ₺ paid (not yet closed). Admin wants to cancel a 50 ₺ item → would make TotalAmount 250 ₺ < PaidAmount 300 ₺ → **blocked** (Rule 5.4). Admin must first delete ≥ 50 ₺ of payments, then cancel. Alternatively: cancel items down to 0 ₺ with no payment → order closes with 0 revenue and the cancelled items recorded. If a cancelled item's product is stock-tracked, its stock is restored on cancel.
@@ -295,19 +318,23 @@ A **closed-orders list** page shows Closed orders (close time `dd/MM/yyyy HH:mm`
 The default statistics window is the **business day: 06:00 → 03:00 the next day** (local time). Times between **00:00 and 03:00 belong to the previous calendar day's** business day. The helper `BusinessDay` computes the current window and converts local filter inputs to UTC (timestamps are stored in UTC, unchanged).
 
 ### 6.3 Cards (default: today's business day, so far)
-- **Ciro (Revenue)** = sum of Active items' `LineTotal` in the window.
-- **Alınan ödeme (Collected)** = sum of `Payment.Amount` in the window.
-- **Alınmamış ödeme (Uncollected)** = Ciro − Alınan (i.e. the remaining amount of open orders).
-- **Payment-method breakdown** = collected amount per `PaymentMethod`, each as its own card/row.
+- **Ciro (Revenue)** = sum of Active items' `LineTotal` in the window (cancelled items never count — §5.2).
+- **Alınan ödeme (Collected)** = sum of **non-deleted, non-discount** `Payment.Amount` in the window (soft-deleted payments and "İndirim" are excluded).
+- **İndirim (Discount)** = sum of "İndirim" payments in the window — its **own card**, never inside Collected.
+- **Alınmamış ödeme (Uncollected)** = Ciro − Alınan − İndirim (i.e. the remaining amount of open orders).
+- **Payment-method breakdown** = amount per `PaymentMethod`, each as its own card/row; the "İndirim" row is flagged and NOT part of the Collected total.
 
 ### 6.4 Filter
 An optional **date + time range** (from/to) can replace the default business-day window; the same cards are recomputed for that range.
 
-### 6.5 Product sales report
-A separate statistic: for a selected date range, a **table** of which product sold how much — columns: **product, category, quantity sold, revenue**. Based on `OrderItem.CreatedAt`, Active items only. Its default window is also the 06:00→03:00 business day and can be changed.
+### 6.5 Product sales report (paid sales + separate cancel/delete tables)
+A separate statistic for a selected date range; default window 06:00→03:00 business day; `dd/MM/yyyy HH:mm` format.
 
-- **Category filter:** all categories or one selected category (server-side `categoryId` filter on `Product.CategoryId`).
-- **Sorting:** the quantity and revenue columns are sortable, descending ↔ ascending (client-side toggle).
+- **MAIN table — paid sales only:** Active items of **CLOSED orders only** (a closed order's products are by definition fully paid, §5.5) — columns: **product, category, quantity sold, revenue**; based on `OrderItem.CreatedAt`.
+  - **Category filter:** all categories or one selected category (server-side `categoryId` filter on `Product.CategoryId`).
+  - **Sorting:** the quantity and revenue columns are sortable, descending ↔ ascending (client-side toggle).
+- **SEPARATE table 1 — cancelled items:** product, quantity, amount, **cancel reason (`CancelReason`)**, date (`CancelledAt`). Included in NO money statistic.
+- **SEPARATE table 2 — deleted payments:** amount, payment method, **delete reason (`DeleteReason`)**, date (`DeletedAt`). Included in NO money statistic.
 
 ### 6.6 Date/time display format (app-wide)
 **One format everywhere** — display AND all date-picker inputs: **`dd/MM/yyyy HH:mm`** (no seconds). Use the shared helpers (`DateDisplay` in C#, `formatDate`/`formatTime`/`formatDateTime` in `site.js`). Display-only — stored `DateTime` values are untouched. **Single exception:** the table occupancy timer (§14.3) shows an elapsed duration as `HH:mm`.
@@ -406,8 +433,8 @@ The **order screen's product-picker** is fed by a JSON endpoint (e.g. on `Orders
 - **Category management:** simple CRUD list. At least one category must exist before products can be added.
 - **Product create/edit:** required **category** dropdown; a **separate "Track stock" toggle/button** — when ON, reveal an initial **stock quantity** input; when OFF, stock is hidden entirely.
 - **Product details view:** for stock-tracked products, a **stock tracking** section showing current quantity, a **manual adjust/restock** control, and the **movement history** (date, reason, change, resulting stock). Non-tracked products show no stock section.
-- **Tables view = live floor plan (§14):** the default landing page; **regions as tabs**, color-coded free vs occupied tables with seat dots and a live **occupancy timer (HH:mm)** on occupied tables. Tapping a table opens the **order modal** (no separate page).
-- **Order modal (Bootstrap 5, shared component §5.13/§5.14):** product picker as **cards with category nav-tabs, "★ Favoriler" default tab** (§5.11); tapping a card adds to a **client-side draft** — **nothing persists until Kaydet**. TWO separate sections above the payment area, both visible at once: **Order items** (interactive: one row per item; rows selectable to prefill the payment amount; per-item cancel §5.6) and **Order summary** (read-only, grouped by product "Çay ×3 — 90 ₺", no interaction). **Payment methods as cards** + **"Tamamını Öde"**. For stock-tracked products show available stock and block when insufficient (§5.12). Once the order exists: name edit, per-item cancel, add/remove payments → **Total / Paid / Remaining**, and a **Close** button disabled until `Remaining == 0` (§5.5) — these persist immediately via **AJAX**, no full page reloads. (Transfer/merge per §5.10 remains available via the order endpoints.) The same component drives closed-order corrections (§5.14).
+- **Tables view = live floor plan (§14):** the default landing page; **regions as tabs**, color-coded free vs occupied tables with seat dots and a live **occupancy timer (HH:mm)** on occupied tables. **If the open order has a `Name`, it is shown on the table INSTEAD of the table name** (reverts to the table name when the order closes). Tapping a table opens the **order modal** (no separate page).
+- **Order modal (Bootstrap 5, shared component §5.13/§5.14):** product picker as **cards with category nav-tabs, "★ Favoriler" default tab** (§5.11); tapping a card adds to a **client-side draft** — **nothing persists until Kaydet**. TWO separate sections, both visible at once: **Order items** (interactive, LEFT: aligned columns product/qty/unit price/line total; **tap = +1 unit** into the payment amount, one tap past the quantity resets that row to 0; per-item cancel §5.6 with mandatory reason) and **Order summary** (read-only, RIGHT column, grouped by product, aligned columns, no interaction). **Cancelled items and deleted payments disappear from these tables.** **Payment methods as cards** (incl. dashed **"İndirim"** with ₺/% toggle, §5.15) + **"Tamamını Öde"**. Strike-through per §5.13's visual rule (close = all struck; select-then-pay = only those struck; deleting the payment un-strikes). For stock-tracked products show available stock and block when insufficient (§5.12). Once the order exists: name edit, per-item cancel, add/delete payments → **Total / Paid / Remaining**, and a **Close** button disabled until `Remaining == 0` (§5.5) — these persist immediately via **AJAX**, no full page reloads. (Transfer/merge per §5.10 remains available via the order endpoints.) The same component drives closed-order corrections (§5.14).
 - **Product list:** an AJAX **star toggle** per row to mark/unmark Favorites (§5.11).
 - **Closed orders page:** list; clicking a row opens the shared order modal in 7-day correction mode per §5.14.
 - **Statistics page:** card-based summary + product sales report with **category filter + sortable columns** per §6 (no charts).
@@ -475,6 +502,8 @@ Region add/rename/resize/delete **and** table add/edit/delete **and** drag/resiz
 Region tabs (§14.2); free/occupied color coding; tapping a table opens the **order modal** (§5.13). Occupancy refreshes after save/close.
 
 **Occupancy timer:** every occupied table shows a live client-side counter of the time elapsed since `Order.OpenedAt`, displayed as a duration in **HH:mm** (the one exception to §6.6's date format — it's a duration, not a timestamp). The server sends `OpenedAt` (UTC) in the floor-plan data; JS computes and ticks the elapsed time.
+
+**Order name on the table:** when the open order has a `Name`, the live view renders it **instead of the table name**; when the order is closed the table name returns (the plan data carries `OpenOrderName` only for open orders).
 
 ### 14.4 Seat visualization
 `Seats` renders as small **dots on the table shape's perimeter** in BOTH editor and live view — rectangles distribute dots along the four edges (perimeter walk), circles place them around the circumference (trigonometry). The order modal header shows a seat-count badge.

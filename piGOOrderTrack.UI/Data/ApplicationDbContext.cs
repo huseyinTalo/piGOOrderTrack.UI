@@ -119,6 +119,9 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<Payment>(entity =>
         {
             entity.Property(e => e.Amount).HasColumnType("decimal(18,2)");
+            // Soft delete: deleted payments never count toward PaidAmount / statistics;
+            // the deleted-payments report reads them via IgnoreQueryFilters().
+            entity.HasQueryFilter(e => !e.IsDeleted);
             entity.HasIndex(e => e.OrderId);
             entity.HasIndex(e => e.PaymentMethodId);
             entity.HasIndex(e => e.PaidAt);

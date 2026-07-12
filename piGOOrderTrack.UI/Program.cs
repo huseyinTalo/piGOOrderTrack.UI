@@ -97,6 +97,7 @@ app.MapControllerRoute(
 using (var scope = app.Services.CreateScope())
 {
     await DbInitializer.SeedAdminUserAsync(scope.ServiceProvider, app.Configuration);
+    await DbInitializer.SeedSystemPaymentMethodsAsync(scope.ServiceProvider);
     await DbInitializer.AutoLayoutTablesAsync(scope.ServiceProvider);
 }
 

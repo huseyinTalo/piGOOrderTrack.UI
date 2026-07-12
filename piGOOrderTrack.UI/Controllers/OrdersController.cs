@@ -17,26 +17,6 @@ public class OrdersController : Controller
         _paymentMethodService = paymentMethodService;
     }
 
-    public async Task<IActionResult> Board()
-    {
-        var board = await _orderService.GetTableBoardAsync();
-        return View(board);
-    }
-
-    public async Task<IActionResult> Screen(int tableId)
-    {
-        var table = (await _tableService.GetAllAsync()).FirstOrDefault(t => t.Id == tableId);
-        if (table is null)
-        {
-            return NotFound();
-        }
-
-        ViewBag.TableId = tableId;
-        ViewBag.TableName = table.Name;
-        ViewBag.TableSeats = table.Seats;
-        return View();
-    }
-
     [HttpGet]
     public async Task<IActionResult> GetActiveOrder(int tableId)
     {
@@ -105,7 +85,7 @@ public class OrdersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CancelItem([FromBody] CancelItemRequest request)
     {
-        var result = await _orderService.CancelItemAsync(request.OrderItemId);
+        var result = await _orderService.CancelItemAsync(request.OrderItemId, request.Reason);
         return ResultToJson(result);
     }
 
@@ -113,7 +93,7 @@ public class OrdersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddPayment([FromBody] AddPaymentRequest request)
     {
-        var result = await _orderService.AddPaymentAsync(request.OrderId, request.PaymentMethodId, request.Amount);
+        var result = await _orderService.AddPaymentAsync(request.OrderId, request.PaymentMethodId, request.Amount, request.MarkedOrderItemIds);
         return ResultToJson(result);
     }
 
@@ -121,7 +101,7 @@ public class OrdersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> RemovePayment([FromBody] RemovePaymentRequest request)
     {
-        var result = await _orderService.RemovePaymentAsync(request.PaymentId);
+        var result = await _orderService.RemovePaymentAsync(request.PaymentId, request.Reason);
         return ResultToJson(result);
     }
 

@@ -9,9 +9,9 @@ public interface IOrderService
     Task<OrderServiceResult> OpenOrderAsync(int tableId, string? name);
     Task<OrderServiceResult> SetOrderNameAsync(int orderId, string? name);
     Task<OrderServiceResult> AddItemAsync(int orderId, int productId, int quantity);
-    Task<OrderServiceResult> CancelItemAsync(int orderItemId);
-    Task<OrderServiceResult> AddPaymentAsync(int orderId, int paymentMethodId, decimal amount);
-    Task<OrderServiceResult> RemovePaymentAsync(int paymentId);
+    Task<OrderServiceResult> CancelItemAsync(int orderItemId, string? reason);
+    Task<OrderServiceResult> AddPaymentAsync(int orderId, int paymentMethodId, decimal amount, List<int>? markedOrderItemIds = null);
+    Task<OrderServiceResult> RemovePaymentAsync(int paymentId, string? reason);
     Task<OrderServiceResult> TransferOrderAsync(int orderId, int targetTableId);
     Task<OrderServiceResult> CloseOrderAsync(int orderId);
     Task<List<ProductPickerGroupDto>> GetProductPickerAsync();
@@ -23,5 +23,4 @@ public interface IOrderService
 
     /// <summary>Back-office correction of a Closed order (7-day window). Applies all edits atomically; order stays Closed and Paid == Total is re-validated.</summary>
     Task<OrderServiceResult> SaveClosedOrderEditAsync(ClosedOrderEditRequest request);
-    Task<List<TableBoardRegionDto>> GetTableBoardAsync();
 }

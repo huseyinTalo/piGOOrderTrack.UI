@@ -37,6 +37,8 @@ public class PaymentDto
     public string PaymentMethodName { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public DateTime PaidAt { get; set; }
+    public bool IsDiscount { get; set; }                 // PaymentMethod.IsSystem ("İndirim")
+    public List<int> MarkedOrderItemIds { get; set; } = new();   // visual strike-through marking only
 }
 
 public class ProductPickerGroupDto
