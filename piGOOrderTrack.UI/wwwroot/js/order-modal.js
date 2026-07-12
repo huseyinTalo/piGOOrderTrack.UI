@@ -25,7 +25,9 @@ const OrderModal = (function () {
     let pickerGroups = null;
     let paymentMethods = null;
     let selectedMethodId = null;
-    let selectedGroups = new Set();  // productIds selected in the summary (amount-fill convenience only)
+    // Item rows selected in the ORDER ITEMS section (amount-fill convenience only).
+    // Keys: "p<itemId>" for persisted items, "d<index>" for unsaved draft rows.
+    let selectedItems = new Set();
 
     function esc(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -40,7 +42,8 @@ const OrderModal = (function () {
         removePaymentIds = [];
         changeMethods = {};
         addPayments = [];
-        selectedGroups = new Set();
+        selectedItems = new Set();
+        activeGroupKey = null;   // each modal open starts on the "★ Favoriler" tab
     }
 
     async function ensureLookups() {
@@ -101,6 +104,15 @@ const OrderModal = (function () {
     }
 
     // ─── Picker: category tabs, "★ Favoriler" default ────────────────────────
+    // All product cards live in ONE container; every card carries its group key
+    // (data-group = category name or the Favoriler group). The active tab and the
+    // visible cards are bound through that explicit key — never through indexes —
+    // so switching tabs always shows exactly that category's products (and the
+    // Favoriler tab only IsStarred products; soft-deleted products never arrive
+    // from the server at all).
+    let activeGroupKey = null;
+
+    function isFavGroup(name) { return name.includes('Favoriler'); }
 
     function renderPicker() {
         const tabs = el('omCatTabs');
@@ -111,40 +123,61 @@ const OrderModal = (function () {
         if (readOnly) return;
 
         const groups = pickerGroups || [];
-        // Default active tab = "★ Favoriler" when present, otherwise the first group.
-        let activeIdx = groups.findIndex(g => g.groupName.includes('Favoriler'));
-        if (activeIdx < 0) activeIdx = 0;
+        if (!groups.length) return;
 
-        groups.forEach((g, idx) => {
+        // Default (or restore) active tab: "★ Favoriler" when present, else first group.
+        if (!groups.find(g => g.groupName === activeGroupKey)) {
+            const fav = groups.find(g => isFavGroup(g.groupName));
+            activeGroupKey = fav ? fav.groupName : groups[0].groupName;
+        }
+
+        const cardsWrap = document.createElement('div');
+        cardsWrap.className = 'd-flex flex-wrap gap-2';
+        panes.appendChild(cardsWrap);
+
+        groups.forEach(g => {
+            // Tab
             const li = document.createElement('li');
             li.className = 'nav-item';
             const a = document.createElement('a');
             a.href = '#';
-            a.className = 'nav-link' + (idx === activeIdx ? ' active' : '');
+            a.className = 'nav-link';
+            a.dataset.group = g.groupName;
             a.textContent = g.groupName;
             a.addEventListener('click', e => {
                 e.preventDefault();
-                tabs.querySelectorAll('.nav-link').forEach(n => n.classList.remove('active'));
-                a.classList.add('active');
-                panes.querySelectorAll('.cat-pane').forEach((p, i) => p.style.display = i === idx ? '' : 'none');
+                activeGroupKey = g.groupName;
+                applyPickerFilter();
             });
             li.appendChild(a);
             tabs.appendChild(li);
 
-            const pane = document.createElement('div');
-            pane.className = 'cat-pane d-flex flex-wrap gap-2';
-            pane.style.display = idx === activeIdx ? '' : 'none';
+            // Cards of this group — tagged with the SAME key the tab carries
             g.products.forEach(p => {
                 const card = document.createElement('div');
                 card.className = 'product-card';
+                card.dataset.group = g.groupName;
+                card.dataset.categoryId = isFavGroup(g.groupName) ? '' : g.groupName;
+                card.dataset.starred = isFavGroup(g.groupName) ? 'true' : 'false';
                 card.innerHTML = `<div class="p-name"></div><div class="p-price"></div>` +
                     (p.trackStock ? `<div class="p-stock">Stok: ${p.stockQuantity}</div>` : '');
                 card.querySelector('.p-name').textContent = p.name;
                 card.querySelector('.p-price').textContent = formatMoney(p.price);
                 card.addEventListener('click', () => addToDraft(p));
-                pane.appendChild(card);
+                cardsWrap.appendChild(card);
             });
-            panes.appendChild(pane);
+        });
+
+        applyPickerFilter();
+    }
+
+    // Show ONLY the cards whose data-group matches the active tab's key.
+    function applyPickerFilter() {
+        el('omCatTabs').querySelectorAll('.nav-link').forEach(a => {
+            a.classList.toggle('active', a.dataset.group === activeGroupKey);
+        });
+        el('omCatPanes').querySelectorAll('.product-card').forEach(card => {
+            card.style.display = card.dataset.group === activeGroupKey ? '' : 'none';
         });
     }
 
@@ -152,11 +185,10 @@ const OrderModal = (function () {
         const existing = draft.find(d => d.productId === p.id);
         if (existing) existing.quantity++;
         else draft.push({ productId: p.id, name: p.name, price: p.price, quantity: 1 });
-        renderSummary();
-        renderTotals();
+        refreshItemsAndSummary();
     }
 
-    // ─── Summary: grouped by product, selectable rows ────────────────────────
+    // ─── Grouping helper (feeds the READ-ONLY summary) ───────────────────────
 
     function buildGroups() {
         const map = new Map(); // productId -> group
@@ -191,57 +223,117 @@ const OrderModal = (function () {
         return [...map.values()].filter(g => g.activeQty || g.draftQty || g.draftCancelledIds.length || g.cancelledQty);
     }
 
-    function renderSummary() {
-        const wrap = el('omSummary');
-        wrap.innerHTML = '';
-        const groups = buildGroups();
+    // ─── A) ORDER ITEMS (interactive): one row per item, ungrouped ───────────
+    // Rows are selectable to prefill the payment amount (convenience only —
+    // which item was paid is never recorded). Per-item cancel lives here (§5.6).
 
-        if (!groups.length) {
+    function itemRows() {
+        const rows = [];
+        (order ? order.items : []).forEach(i => {
+            const draftCancelled = mode === 'closed' && draftCancelIds.includes(i.id);
+            rows.push({
+                key: `p${i.id}`,
+                itemId: i.id,
+                name: i.productName,
+                quantity: i.quantity,
+                amount: i.lineTotal,
+                cancelled: i.status === 1,
+                draftCancelled,
+                isDraft: false
+            });
+        });
+        draft.forEach((d, idx) => {
+            rows.push({
+                key: `d${idx}`,
+                draftIndex: idx,
+                name: d.name,
+                quantity: d.quantity,
+                amount: d.price * d.quantity,
+                cancelled: false,
+                draftCancelled: false,
+                isDraft: true
+            });
+        });
+        return rows;
+    }
+
+    function renderItems() {
+        const wrap = el('omItems');
+        wrap.innerHTML = '';
+        const rows = itemRows();
+
+        if (!rows.length) {
             wrap.innerHTML = '<div class="list-group-item text-muted small">Henüz ürün yok.</div>';
             return;
         }
 
-        groups.forEach(g => {
-            const qty = g.activeQty + g.draftQty;
-            const amount = g.activeAmount + g.draftAmount;
+        rows.forEach(r => {
+            const inactive = r.cancelled || r.draftCancelled;
             const row = document.createElement('div');
-            row.className = 'list-group-item summary-row d-flex align-items-center gap-2 py-1' +
-                (selectedGroups.has(g.productId) ? ' selected' : '');
+            row.className = 'list-group-item item-row d-flex align-items-center gap-2 py-1' +
+                (selectedItems.has(r.key) ? ' selected' : '');
 
             const label = document.createElement('div');
-            label.className = 'flex-grow-1';
-            const cancelledNote = g.cancelledQty ? ` <span class="text-muted small text-decoration-line-through">(+${g.cancelledQty} iptal)</span>` : '';
-            const draftNote = g.draftQty ? ` <span class="badge bg-info badge-draft">+${g.draftQty} taslak</span>` : '';
-            label.innerHTML = `<strong>${esc(g.name)}</strong> ×${qty} — <strong>${formatMoney(amount)}</strong>${draftNote}${cancelledNote}`;
-
+            label.className = 'flex-grow-1' + (inactive ? ' text-decoration-line-through text-muted' : '');
+            const draftNote = r.isDraft ? ' <span class="badge bg-info badge-draft">taslak</span>' : '';
+            const cancelNote = r.cancelled ? ' <span class="badge bg-secondary badge-draft">iptal</span>'
+                : r.draftCancelled ? ' <span class="badge bg-warning text-dark badge-draft">iptal (taslak)</span>' : '';
+            label.innerHTML = `${esc(r.name)} ×${r.quantity} — <strong>${formatMoney(r.amount)}</strong>${draftNote}${cancelNote}`;
             row.appendChild(label);
 
-            if (!readOnly && qty > 0) {
-                const minus = document.createElement('button');
-                minus.className = 'btn btn-sm btn-outline-danger py-0';
-                minus.textContent = '−';
-                minus.title = 'Bir kalem azalt / iptal et';
-                minus.addEventListener('click', e => { e.stopPropagation(); decrementGroup(g); });
-                row.appendChild(minus);
-            }
-            if (!readOnly && mode === 'closed' && g.draftCancelledIds.length) {
-                const undo = document.createElement('button');
-                undo.className = 'btn btn-sm btn-outline-secondary py-0';
-                undo.textContent = 'geri al';
-                undo.addEventListener('click', e => {
-                    e.stopPropagation();
-                    const id = g.draftCancelledIds[g.draftCancelledIds.length - 1];
-                    draftCancelIds = draftCancelIds.filter(x => x !== id);
-                    renderSummary(); renderTotals();
-                });
-                row.appendChild(undo);
+            if (!readOnly && !r.cancelled) {
+                if (r.isDraft) {
+                    const minus = document.createElement('button');
+                    minus.className = 'btn btn-sm btn-outline-danger py-0';
+                    minus.textContent = '−';
+                    minus.title = 'Taslaktan bir adet çıkar';
+                    minus.addEventListener('click', e => {
+                        e.stopPropagation();
+                        const d = draft[r.draftIndex];
+                        if (d && --d.quantity <= 0) draft.splice(r.draftIndex, 1);
+                        selectedItems.delete(r.key);
+                        refreshItemsAndSummary();
+                    });
+                    row.appendChild(minus);
+                } else if (r.draftCancelled) {
+                    const undo = document.createElement('button');
+                    undo.className = 'btn btn-sm btn-outline-secondary py-0';
+                    undo.textContent = 'geri al';
+                    undo.addEventListener('click', e => {
+                        e.stopPropagation();
+                        draftCancelIds = draftCancelIds.filter(x => x !== r.itemId);
+                        refreshItemsAndSummary();
+                    });
+                    row.appendChild(undo);
+                } else {
+                    const cancelBtn = document.createElement('button');
+                    cancelBtn.className = 'btn btn-sm btn-outline-danger py-0';
+                    cancelBtn.textContent = 'İptal';
+                    cancelBtn.addEventListener('click', async e => {
+                        e.stopPropagation();
+                        if (mode === 'live') {
+                            if (!confirm(`${r.name} kalemini iptal etmek istediğinize emin misiniz?`)) return;
+                            try {
+                                order = await postJson('/Orders/CancelItem', { orderItemId: r.itemId });
+                                selectedItems.delete(r.key);
+                                renderAll();
+                                if (onChanged) onChanged();
+                            } catch (err) { alert(err.message); }
+                        } else {
+                            draftCancelIds.push(r.itemId);
+                            selectedItems.delete(r.key);
+                            refreshItemsAndSummary();
+                        }
+                    });
+                    row.appendChild(cancelBtn);
+                }
             }
 
-            if (qty > 0) {
+            if (!inactive) {
                 row.addEventListener('click', () => {
-                    if (selectedGroups.has(g.productId)) selectedGroups.delete(g.productId);
-                    else selectedGroups.add(g.productId);
-                    renderSummary();
+                    if (selectedItems.has(r.key)) selectedItems.delete(r.key);
+                    else selectedItems.add(r.key);
+                    renderItems();
                     fillAmountFromSelection();
                 });
             }
@@ -250,42 +342,44 @@ const OrderModal = (function () {
         });
     }
 
-    async function decrementGroup(g) {
-        // Prefer shrinking the unsaved draft first.
-        if (g.draftQty > 0) {
-            for (let i = draft.length - 1; i >= 0; i--) {
-                if (draft[i].productId === g.productId) {
-                    if (--draft[i].quantity <= 0) draft.splice(i, 1);
-                    break;
-                }
-            }
-            renderSummary(); renderTotals();
+    function fillAmountFromSelection() {
+        let sum = 0;
+        itemRows().forEach(r => {
+            if (selectedItems.has(r.key) && !r.cancelled && !r.draftCancelled) sum += r.amount;
+        });
+        if (sum > 0) el('omPaymentAmount').value = sum.toFixed(2);
+    }
+
+    // ─── B) ORDER SUMMARY (READ-ONLY, additional section): grouped by product ─
+    // No selection, no cancel, no interaction of any kind.
+
+    function renderSummary() {
+        const wrap = el('omSummary');
+        wrap.innerHTML = '';
+        const groups = buildGroups();
+
+        if (!groups.length) {
+            wrap.innerHTML = '<div class="list-group-item summary-row text-muted small">Henüz ürün yok.</div>';
             return;
         }
 
-        if (!g.activeItemIds.length) return;
-        const itemId = g.activeItemIds[g.activeItemIds.length - 1]; // newest active item of this product
-
-        if (mode === 'live') {
-            if (!confirm(`${g.name} kalemini iptal etmek istediğinize emin misiniz?`)) return;
-            try {
-                order = await postJson('/Orders/CancelItem', { orderItemId: itemId });
-                renderAll();
-                if (onChanged) onChanged();
-            } catch (e) { alert(e.message); }
-        } else {
-            draftCancelIds.push(itemId);
-            renderSummary(); renderTotals();
-        }
+        groups.forEach(g => {
+            const qty = g.activeQty + g.draftQty;
+            if (!qty && !g.cancelledQty) return;
+            const amount = g.activeAmount + g.draftAmount;
+            const row = document.createElement('div');
+            row.className = 'list-group-item summary-row py-1';
+            const cancelledNote = g.cancelledQty ? ` <span class="text-muted small text-decoration-line-through">(+${g.cancelledQty} iptal)</span>` : '';
+            const draftNote = g.draftQty ? ` <span class="badge bg-info badge-draft">+${g.draftQty} taslak</span>` : '';
+            row.innerHTML = `<strong>${esc(g.name)}</strong> ×${qty} — <strong>${formatMoney(amount)}</strong>${draftNote}${cancelledNote}`;
+            wrap.appendChild(row);
+        });
     }
 
-    function fillAmountFromSelection() {
-        const groups = buildGroups();
-        let sum = 0;
-        groups.forEach(g => {
-            if (selectedGroups.has(g.productId)) sum += g.activeAmount + g.draftAmount;
-        });
-        if (sum > 0) el('omPaymentAmount').value = sum.toFixed(2);
+    function refreshItemsAndSummary() {
+        renderItems();
+        renderSummary();
+        renderTotals();
     }
 
     // ─── Payments ────────────────────────────────────────────────────────────
@@ -439,6 +533,7 @@ const OrderModal = (function () {
         el('omAddPaymentBtn').disabled = readOnly;
 
         renderPicker();
+        renderItems();
         renderSummary();
         renderMethodCards();
         renderPayments();
@@ -498,7 +593,7 @@ const OrderModal = (function () {
                         orderId: order.id, paymentMethodId: selectedMethodId, amount
                     });
                     el('omPaymentAmount').value = '';
-                    selectedGroups = new Set();
+                    selectedItems = new Set();
                     renderAll();
                     if (onChanged) onChanged();
                 } catch (e) { alert(e.message); }
@@ -506,8 +601,8 @@ const OrderModal = (function () {
                 const m = paymentMethods.find(x => x.id === selectedMethodId);
                 addPayments.push({ methodId: selectedMethodId, amount, methodName: m ? m.name : '' });
                 el('omPaymentAmount').value = '';
-                selectedGroups = new Set();
-                renderSummary(); renderPayments(); renderTotals();
+                selectedItems = new Set();
+                renderItems(); renderSummary(); renderPayments(); renderTotals();
             }
         });
 

@@ -64,7 +64,11 @@
     <select id="categoryFilter" class="form-select form-select-sm" style="max-width:220px;">
         <option value="">Tüm kategoriler</option>
     </select>
+    <button id="exportBtn" class="btn btn-sm btn-outline-success ms-auto">
+        <i class="bi bi-file-earmark-excel"></i> Excel'e Aktar
+    </button>
 </div>
+
 <div class="table-responsive">
     <table class="table table-striped table-sm align-middle">
         <thead>
@@ -82,132 +86,166 @@
 </div>
 
 @section Scripts {
-<script>
-let salesRows = [];
-let sortKey = 'revenue';
-let sortDesc = true;
+    <script>
+        let salesRows = [];
+        let sortKey = 'revenue';
+        let sortDesc = true;
+        let currentSummary = null;
 
-// Date inputs are pre-filled on load (client-side): current business day 06:00 → now.
-(function fillDefaultDates() {
-    const now = new Date();
-    const start = new Date(now);
-    if (now.getHours() < 3) start.setDate(start.getDate() - 1);   // 00:00–03:00 belongs to the previous business day
-    start.setHours(6, 0, 0, 0);
-    document.getElementById('filterFrom').value = toLocalInputValue(start);
-    document.getElementById('filterTo').value = toLocalInputValue(now);
-})();
+        // Date inputs are pre-filled on load (client-side): current business day 06:00 → now.
+        (function fillDefaultDates() {
+            const now = new Date();
+            const start = new Date(now);
+            if (now.getHours() < 3) start.setDate(start.getDate() - 1);   // 00:00–03:00 belongs to the previous business day
+            start.setHours(6, 0, 0, 0);
+            document.getElementById('filterFrom').value = toLocalInputValue(start);
+            document.getElementById('filterTo').value = toLocalInputValue(now);
+        })();
 
-function currentFilterQuery(withCategory) {
-    const from = document.getElementById('filterFrom').value;
-    const to = document.getElementById('filterTo').value;
-    const params = new URLSearchParams();
-    if (from) params.set('from', from);
-    if (to) params.set('to', to);
-    if (withCategory) {
-        const cat = document.getElementById('categoryFilter').value;
-        if (cat) params.set('categoryId', cat);
-    }
-    const qs = params.toString();
-    return qs ? `?${qs}` : '';
-}
+        function currentFilterQuery(withCategory) {
+            const from = document.getElementById('filterFrom').value;
+            const to = document.getElementById('filterTo').value;
+            const params = new URLSearchParams();
+            if (from) params.set('from', from);
+            if (to) params.set('to', to);
+            if (withCategory) {
+                const cat = document.getElementById('categoryFilter').value;
+                if (cat) params.set('categoryId', cat);
+            }
+            const qs = params.toString();
+            return qs ? `?${qs}` : '';
+        }
 
-async function loadCategories() {
-    const cats = await getJson('/Dashboard/Categories') || [];
-    const sel = document.getElementById('categoryFilter');
-    cats.forEach(c => {
-        const opt = document.createElement('option');
-        opt.value = c.id;
-        opt.textContent = c.name;
-        sel.appendChild(opt);
-    });
-}
+        async function loadCategories() {
+            const cats = await getJson('/Dashboard/Categories') || [];
+            const sel = document.getElementById('categoryFilter');
+            cats.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c.id;
+                opt.textContent = c.name;
+                sel.appendChild(opt);
+            });
+        }
 
-async function loadStats() {
-    const [summary, sales] = await Promise.all([
-        getJson(`/Dashboard/Summary${currentFilterQuery(false)}`),
-        getJson(`/Dashboard/ProductSales${currentFilterQuery(true)}`)
-    ]);
-    if (!summary) return;
-    salesRows = sales || [];
+        async function loadStats() {
+            const [summary, sales] = await Promise.all([
+                getJson(`/Dashboard/Summary${currentFilterQuery(false)}`),
+                getJson(`/Dashboard/ProductSales${currentFilterQuery(true)}`)
+            ]);
+            if (!summary) return;
+            currentSummary = summary;
+            salesRows = sales || [];
 
-    document.getElementById('windowLabel').textContent =
-        `${formatDateTime(summary.from)} — ${formatDateTime(summary.to)}`;
-    document.getElementById('cardRevenue').textContent = formatMoney(summary.revenue);
-    document.getElementById('cardCollected').textContent = formatMoney(summary.collected);
-    document.getElementById('cardUncollected').textContent = formatMoney(summary.uncollected);
+            document.getElementById('windowLabel').textContent =
+                `${formatDateTime(summary.from)} — ${formatDateTime(summary.to)}`;
+            document.getElementById('cardRevenue').textContent = formatMoney(summary.revenue);
+            document.getElementById('cardCollected').textContent = formatMoney(summary.collected);
+            document.getElementById('cardUncollected').textContent = formatMoney(summary.uncollected);
 
-    const methodCards = document.getElementById('methodCards');
-    methodCards.innerHTML = '';
-    if (!summary.paymentMethodBreakdown.length) {
-        methodCards.innerHTML = '<div class="col-12 text-muted">Bu aralıkta ödeme yok.</div>';
-    } else {
-        summary.paymentMethodBreakdown.forEach(m => {
-            const col = document.createElement('div');
-            col.className = 'col-6 col-md-4 col-lg-3';
-            col.innerHTML = `
-                <div class="card text-center h-100">
-                    <div class="card-body py-2">
-                        <div class="text-muted small"></div>
-                        <div class="fs-5 fw-semibold"></div>
-                    </div>
-                </div>`;
-            col.querySelector('.small').textContent = m.paymentMethodName;
-            col.querySelector('.fs-5').textContent = formatMoney(m.amount);
-            methodCards.appendChild(col);
+            const methodCards = document.getElementById('methodCards');
+            methodCards.innerHTML = '';
+            if (!summary.paymentMethodBreakdown.length) {
+                methodCards.innerHTML = '<div class="col-12 text-muted">Bu aralıkta ödeme yok.</div>';
+            } else {
+                summary.paymentMethodBreakdown.forEach(m => {
+                    const col = document.createElement('div');
+                    col.className = 'col-6 col-md-4 col-lg-3';
+                    col.innerHTML = `
+                        <div class="card text-center h-100">
+                            <div class="card-body py-2">
+                                <div class="text-muted small"></div>
+                                <div class="fs-5 fw-semibold"></div>
+                            </div>
+                        </div>`;
+                    col.querySelector('.small').textContent = m.paymentMethodName;
+                    col.querySelector('.fs-5').textContent = formatMoney(m.amount);
+                    methodCards.appendChild(col);
+                });
+            }
+
+            renderSalesTable();
+        }
+
+                async function exportToExcel() {
+            if (!currentSummary) return;
+
+            const btn = document.getElementById('exportBtn');
+            btn.disabled = true;
+            btn.textContent = 'Hazırlanıyor…';
+
+            try {
+                const response = await fetch('/Dashboard/ExportReport', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ summary: currentSummary, rows: salesRows })
+                });
+                if (!response.ok) throw new Error('Export başarısız');
+
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `rapor-${Date.now()}.xlsx`;
+                a.click();
+                URL.revokeObjectURL(url);
+            } catch (err) {
+                alert('Excel oluşturulamadı: ' + err.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-file-earmark-excel"></i> Excel\'e Aktar';
+            }
+        }
+
+        document.getElementById('exportBtn').addEventListener('click', exportToExcel);
+
+        // Sortable quantity/revenue columns (desc ↔ asc toggle)
+        function renderSalesTable() {
+            document.querySelectorAll('.sortable .sort-ind').forEach(s => s.textContent = '');
+            const activeInd = document.querySelector(`.sortable[data-sort="${sortKey}"] .sort-ind`);
+            if (activeInd) activeInd.textContent = sortDesc ? '▼' : '▲';
+
+            const body = document.getElementById('salesBody');
+            body.innerHTML = '';
+            if (!salesRows.length) {
+                body.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Bu aralıkta satış yok.</td></tr>';
+                return;
+            }
+
+            const sorted = [...salesRows].sort((a, b) => sortDesc ? b[sortKey] - a[sortKey] : a[sortKey] - b[sortKey]);
+            sorted.forEach(r => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td></td><td></td><td class="text-end"></td><td class="text-end"></td>`;
+                const tds = tr.querySelectorAll('td');
+                tds[0].textContent = r.productName;
+                tds[1].textContent = r.categoryName;
+                tds[2].textContent = r.quantity;
+                tds[3].textContent = formatMoney(r.revenue);
+                body.appendChild(tr);
+            });
+        }
+
+        document.querySelectorAll('.sortable').forEach(th => {
+            th.addEventListener('click', () => {
+                const key = th.dataset.sort;
+                if (sortKey === key) sortDesc = !sortDesc;
+                else { sortKey = key; sortDesc = true; }
+                renderSalesTable();
+            });
         });
-    }
 
-    renderSalesTable();
-}
+        document.getElementById('applyFilterBtn').addEventListener('click', loadStats);
+        document.getElementById('categoryFilter').addEventListener('change', loadStats);
+        document.getElementById('resetFilterBtn').addEventListener('click', () => {
+            const now = new Date();
+            const start = new Date(now);
+            if (now.getHours() < 3) start.setDate(start.getDate() - 1);
+            start.setHours(6, 0, 0, 0);
+            document.getElementById('filterFrom').value = toLocalInputValue(start);
+            document.getElementById('filterTo').value = toLocalInputValue(now);
+            loadStats();
+        });
 
-// Sortable quantity/revenue columns (desc ↔ asc toggle)
-function renderSalesTable() {
-    document.querySelectorAll('.sortable .sort-ind').forEach(s => s.textContent = '');
-    const activeInd = document.querySelector(`.sortable[data-sort="${sortKey}"] .sort-ind`);
-    if (activeInd) activeInd.textContent = sortDesc ? '▼' : '▲';
-
-    const body = document.getElementById('salesBody');
-    body.innerHTML = '';
-    if (!salesRows.length) {
-        body.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Bu aralıkta satış yok.</td></tr>';
-        return;
-    }
-
-    const sorted = [...salesRows].sort((a, b) => sortDesc ? b[sortKey] - a[sortKey] : a[sortKey] - b[sortKey]);
-    sorted.forEach(r => {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `<td></td><td></td><td class="text-end"></td><td class="text-end"></td>`;
-        const tds = tr.querySelectorAll('td');
-        tds[0].textContent = r.productName;
-        tds[1].textContent = r.categoryName;
-        tds[2].textContent = r.quantity;
-        tds[3].textContent = formatMoney(r.revenue);
-        body.appendChild(tr);
-    });
-}
-
-document.querySelectorAll('.sortable').forEach(th => {
-    th.addEventListener('click', () => {
-        const key = th.dataset.sort;
-        if (sortKey === key) sortDesc = !sortDesc;
-        else { sortKey = key; sortDesc = true; }
-        renderSalesTable();
-    });
-});
-
-document.getElementById('applyFilterBtn').addEventListener('click', loadStats);
-document.getElementById('categoryFilter').addEventListener('change', loadStats);
-document.getElementById('resetFilterBtn').addEventListener('click', () => {
-    const now = new Date();
-    const start = new Date(now);
-    if (now.getHours() < 3) start.setDate(start.getDate() - 1);
-    start.setHours(6, 0, 0, 0);
-    document.getElementById('filterFrom').value = toLocalInputValue(start);
-    document.getElementById('filterTo').value = toLocalInputValue(now);
-    loadStats();
-});
-
-loadCategories();
-loadStats();
-</script>
+        loadCategories();
+        loadStats();
+    </script>
 }
