@@ -9,9 +9,12 @@ public class OrderService : IOrderService
 {
     private readonly ApplicationDbContext _db;
 
-    public OrderService(ApplicationDbContext db)
+    private readonly IClock _clock;
+
+    public OrderService(ApplicationDbContext db, IClock clock)
     {
         _db = db;
+        _clock = clock;
     }
 
     public async Task<OrderDetailsDto?> GetOrderAsync(int orderId)
@@ -50,7 +53,7 @@ public class OrderService : IOrderService
             TableId = tableId,
             Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim(),
             Status = OrderStatus.Open,
-            OpenedAt = DateTime.UtcNow
+            OpenedAt = _clock.Now
         };
 
         _db.Orders.Add(order);
@@ -107,7 +110,7 @@ public class OrderService : IOrderService
             return OrderServiceResult.Fail($"Yetersiz stok. Kalan stok: {product.StockQuantity}.");
         }
 
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
         var item = new OrderItem
         {
             OrderId = orderId,
@@ -184,7 +187,7 @@ public class OrderService : IOrderService
             return OrderServiceResult.Fail("Bu kalem iptal edilirse ödenen tutar toplam tutarı aşar. Önce ödeme(ler)i silin.");
         }
 
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
         item.Status = OrderItemStatus.Cancelled;
         item.CancelledAt = now;
         item.CancelReason = reason.Trim();
@@ -266,7 +269,7 @@ public class OrderService : IOrderService
             OrderId = orderId,
             PaymentMethodId = paymentMethodId,
             Amount = amount,
-            PaidAt = DateTime.UtcNow,
+            PaidAt = _clock.Now,
             MarkedOrderItemIds = markedCsv
         });
 
@@ -298,7 +301,7 @@ public class OrderService : IOrderService
         // and statistics by the global query filter. Strike-through markings tied to
         // this payment disappear with it (visual undo).
         payment.IsDeleted = true;
-        payment.DeletedAt = DateTime.UtcNow;
+        payment.DeletedAt = _clock.Now;
         payment.DeleteReason = reason.Trim();
         await _db.SaveChangesAsync();
 
@@ -338,7 +341,7 @@ public class OrderService : IOrderService
             .Include(o => o.Payments)
             .FirstOrDefaultAsync(o => o.TableId == targetTableId && o.Status == OrderStatus.Open);
 
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
 
         if (targetOrder is null)
         {
@@ -398,7 +401,7 @@ public class OrderService : IOrderService
         }
 
         order.Status = OrderStatus.Closed;
-        order.ClosedAt = DateTime.UtcNow;
+        order.ClosedAt = _clock.Now;
         await _db.SaveChangesAsync();
 
         return OrderServiceResult.Ok((await GetOrderAsync(orderId))!);
@@ -459,7 +462,7 @@ public class OrderService : IOrderService
         await using var transaction = await _db.Database.BeginTransactionAsync();
 
         var order = await _db.Orders.FirstOrDefaultAsync(o => o.TableId == tableId && o.Status == OrderStatus.Open);
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
 
         if (order is null)
         {
@@ -523,7 +526,7 @@ public class OrderService : IOrderService
 
     public async Task<List<ClosedOrderListItemDto>> GetClosedOrdersAsync(DateTime from, DateTime to)
     {
-        var editThreshold = DateTime.UtcNow.AddDays(-7);
+        var editThreshold = _clock.Now.AddDays(-7);
 
         return await _db.Orders
             .AsNoTracking()
@@ -567,13 +570,13 @@ public class OrderService : IOrderService
             return OrderServiceResult.Fail("Sadece kapalı siparişler düzeltilebilir.");
         }
 
-        if (order.ClosedAt < DateTime.UtcNow.AddDays(-7))
+        if (order.ClosedAt < _clock.Now.AddDays(-7))
         {
             return OrderServiceResult.Fail("Yalnızca son 7 gün içinde kapatılan siparişler düzenlenebilir.");
         }
 
         await using var transaction = await _db.Database.BeginTransactionAsync();
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
 
         // 0) Add items (correction may add missing items; price frozen at current price, stock rules apply)
         foreach (var draft in request.AddItems ?? new List<DraftItemDto>())

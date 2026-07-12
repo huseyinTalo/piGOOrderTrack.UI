@@ -10,10 +10,13 @@ public class ProductService : IProductService
     private readonly ApplicationDbContext _db;
     private readonly IStockService _stockService;
 
-    public ProductService(ApplicationDbContext db, IStockService stockService)
+    private readonly IClock _clock;
+
+    public ProductService(ApplicationDbContext db, IStockService stockService, IClock clock)
     {
         _db = db;
         _stockService = stockService;
+        _clock = clock;
     }
 
     public async Task<List<ProductListItemViewModel>> GetAllAsync()
@@ -43,7 +46,7 @@ public class ProductService : IProductService
         }
 
         product.IsStarred = !product.IsStarred;
-        product.UpdatedAt = DateTime.UtcNow;
+        product.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return product.IsStarred;
     }
@@ -124,7 +127,7 @@ public class ProductService : IProductService
 
     public async Task CreateAsync(ProductFormViewModel model)
     {
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
         var product = new Product
         {
             Name = model.Name.Trim(),
@@ -159,7 +162,7 @@ public class ProductService : IProductService
         product.Price = model.Price;
         product.CategoryId = model.CategoryId;
         product.TrackStock = model.TrackStock;
-        product.UpdatedAt = DateTime.UtcNow;
+        product.UpdatedAt = _clock.Now;
 
         await _db.SaveChangesAsync();
 
@@ -180,7 +183,7 @@ public class ProductService : IProductService
         }
 
         product.IsDeleted = true;
-        product.UpdatedAt = DateTime.UtcNow;
+        product.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }

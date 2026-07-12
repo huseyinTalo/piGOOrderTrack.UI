@@ -9,9 +9,12 @@ public class CategoryService : ICategoryService
 {
     private readonly ApplicationDbContext _db;
 
-    public CategoryService(ApplicationDbContext db)
+    private readonly IClock _clock;
+
+    public CategoryService(ApplicationDbContext db, IClock clock)
     {
         _db = db;
+        _clock = clock;
     }
 
     public async Task<List<CategoryViewModel>> GetAllAsync()
@@ -39,7 +42,7 @@ public class CategoryService : ICategoryService
 
     public async Task CreateAsync(CategoryFormViewModel model)
     {
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
         var category = new Category
         {
             Name = model.Name.Trim(),
@@ -60,7 +63,7 @@ public class CategoryService : ICategoryService
         }
 
         category.Name = model.Name.Trim();
-        category.UpdatedAt = DateTime.UtcNow;
+        category.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -74,7 +77,7 @@ public class CategoryService : ICategoryService
         }
 
         category.IsDeleted = true;
-        category.UpdatedAt = DateTime.UtcNow;
+        category.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }

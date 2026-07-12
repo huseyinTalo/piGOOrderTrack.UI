@@ -13,9 +13,7 @@ System.Globalization.CultureInfo.DefaultThreadCurrentCulture = defaultCulture;
 System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = defaultCulture;
 
 // Add services to the container.
-builder.Services.AddControllersWithViews()
-    .AddJsonOptions(options =>
-        options.JsonSerializerOptions.Converters.Add(new piGOOrderTrack.UI.Models.UtcDateTimeConverter()));
+builder.Services.AddControllersWithViews();
 
 builder.Services.Configure<Microsoft.AspNetCore.Builder.RequestLocalizationOptions>(options =>
 {
@@ -47,6 +45,8 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.SameSite = SameSiteMode.Lax;
 });
 
+builder.Services.AddSingleton<IClock, SystemClock>();
+piGOOrderTrack.UI.Data.MapsterConfig.Register();   // Id policy: never map PKs onto entities
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IStockService, StockService>();

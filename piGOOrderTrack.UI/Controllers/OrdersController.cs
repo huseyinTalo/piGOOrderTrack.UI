@@ -9,12 +9,14 @@ public class OrdersController : Controller
     private readonly IOrderService _orderService;
     private readonly ITableService _tableService;
     private readonly IPaymentMethodService _paymentMethodService;
+    private readonly IClock _clock;
 
-    public OrdersController(IOrderService orderService, ITableService tableService, IPaymentMethodService paymentMethodService)
+    public OrdersController(IOrderService orderService, ITableService tableService, IPaymentMethodService paymentMethodService, IClock clock)
     {
         _orderService = orderService;
         _tableService = tableService;
         _paymentMethodService = paymentMethodService;
+        _clock = clock;
     }
 
     [HttpGet]
@@ -126,8 +128,9 @@ public class OrdersController : Controller
     [HttpGet]
     public async Task<IActionResult> ClosedList(DateTime? from, DateTime? to)
     {
-        var fromValue = from is null ? DateTime.UtcNow.AddDays(-7) : BusinessDay.ToUtc(from.Value);
-        var toValue = to is null ? DateTime.UtcNow : BusinessDay.ToUtc(to.Value);
+        // Local-time policy: inputs and stored values share the same (local) base.
+        var fromValue = from ?? _clock.Now.AddDays(-7);
+        var toValue = to ?? _clock.Now;
         var orders = await _orderService.GetClosedOrdersAsync(fromValue, toValue);
         return Json(orders);
     }

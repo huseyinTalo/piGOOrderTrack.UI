@@ -47,12 +47,13 @@ public static class DbInitializer
     public static async Task SeedSystemPaymentMethodsAsync(IServiceProvider services)
     {
         var db = services.GetRequiredService<ApplicationDbContext>();
+        var clock = services.GetRequiredService<IClock>();
 
         var discount = await db.PaymentMethods
             .IgnoreQueryFilters()
             .FirstOrDefaultAsync(pm => pm.Name == "İndirim");
 
-        var now = DateTime.UtcNow;
+        var now = clock.Now;
         if (discount is null)
         {
             db.PaymentMethods.Add(new PaymentMethod

@@ -9,9 +9,12 @@ public class RegionService : IRegionService
 {
     private readonly ApplicationDbContext _db;
 
-    public RegionService(ApplicationDbContext db)
+    private readonly IClock _clock;
+
+    public RegionService(ApplicationDbContext db, IClock clock)
     {
         _db = db;
+        _clock = clock;
     }
 
     public async Task<List<RegionViewModel>> GetAllAsync()
@@ -48,7 +51,7 @@ public class RegionService : IRegionService
 
     public async Task CreateAsync(RegionFormViewModel model)
     {
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
         var region = new Region
         {
             Name = model.Name.Trim(),
@@ -69,7 +72,7 @@ public class RegionService : IRegionService
         }
 
         region.Name = model.Name.Trim();
-        region.UpdatedAt = DateTime.UtcNow;
+        region.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -83,7 +86,7 @@ public class RegionService : IRegionService
         }
 
         region.IsDeleted = true;
-        region.UpdatedAt = DateTime.UtcNow;
+        region.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }

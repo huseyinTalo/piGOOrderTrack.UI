@@ -315,7 +315,7 @@ A seeded, **system** payment method named **"İndirim"** (`PaymentMethod.IsSyste
 - Payment figures (collected amounts, per-method breakdown) are keyed by **`Payment.PaidAt`**.
 
 ### 6.2 Business-day window (default filter)
-The default statistics window is the **business day: 06:00 → 03:00 the next day** (local time). Times between **00:00 and 03:00 belong to the previous calendar day's** business day. The helper `BusinessDay` computes the current window and converts local filter inputs to UTC (timestamps are stored in UTC, unchanged).
+The default statistics window is the **business day: 06:00 → 03:00 the next day** (local time). Times between **00:00 and 03:00 belong to the previous calendar day's** business day. The helper `BusinessDay` computes the window entirely in local time — no UTC conversion anywhere (see the time policy in §9).
 
 ### 6.3 Cards (default: today's business day, so far)
 - **Ciro (Revenue)** = sum of Active items' `LineTotal` in the window (cancelled items never count — §5.2).
@@ -424,6 +424,12 @@ The **order screen's product-picker** is fed by a JSON endpoint (e.g. on `Orders
 - **Order self-reference:** configure `Order.MergedIntoOrderId` (self-FK) with `OnDelete(DeleteBehavior.NoAction/Restrict)` to avoid SQL Server cascade-cycle errors. On **merge**, reassign the source order's `OrderItem.OrderId` and `Payment.OrderId` to the target inside one transaction (§5.10).
 
 > **Migrations on deploy:** prefer applying migrations explicitly (CLI or a deploy step) rather than auto-migrating on app startup in production.
+
+### Time policy (LOCAL time via IClock)
+Single server, single branch → **all timestamps are stored in LOCAL time (Europe/Istanbul)**. The single source of time is the **`IClock`** service (`SystemClock`, registered as Singleton). **Never call `DateTime.UtcNow` / `DateTime.Now` / `DateTime.Today` directly** — inject `IClock` (services, controllers, seeding included). No UTC ValueConverters on DateTime columns, no UTC JSON converter; filter inputs, `BusinessDay` windows and stored values all share the same local base. (A one-time migration `ShiftUtcTimestampsToLocal` shifted pre-policy UTC rows +3h; it is inherently idempotent via `__EFMigrationsHistory`.)
+
+### Id policy (IDENTITY only — no manual assignment)
+Primary keys are **always database-generated** (SQL Server IDENTITY; every entity config declares `ValueGeneratedOnAdd()` explicitly). **Id is NEVER set manually and NEVER mapped** from a DTO/ViewModel onto an entity — `MapsterConfig.Register()` explicitly `Ignore(dest => dest.Id)` on every DTO→Entity direction (Entity→DTO may map Id freely). Inserts leave Id unset; use `entity.Id` only AFTER `SaveChanges`. Updates always load the tracked entity first (`FirstOrDefault`/`FindAsync`) and mutate it — never `Attach`/`Update` a detached object with a hand-set Id. `Data/Scripts/fix-identity.sql` detects Id=0 rows and reseeds drifted IDENTITY counters (`DBCC CHECKIDENT`).
 
 ---
 

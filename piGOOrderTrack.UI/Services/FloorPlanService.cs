@@ -13,9 +13,12 @@ public class FloorPlanService : IFloorPlanService
     private const double DefaultRegionWidth = 600;
     private const double DefaultRegionHeight = 400;
 
-    public FloorPlanService(ApplicationDbContext db)
+    private readonly IClock _clock;
+
+    public FloorPlanService(ApplicationDbContext db, IClock clock)
     {
         _db = db;
+        _clock = clock;
     }
 
     public async Task<FloorPlanDataDto> GetPlanAsync()
@@ -104,7 +107,7 @@ public class FloorPlanService : IFloorPlanService
             table.Rotation = item.Rotation;
             table.Shape = item.Shape;
             table.Seats = item.Seats;
-            table.UpdatedAt = DateTime.UtcNow;
+            table.UpdatedAt = _clock.Now;
         }
 
         await _db.SaveChangesAsync();
@@ -112,7 +115,7 @@ public class FloorPlanService : IFloorPlanService
 
     public async Task<FloorPlanTableDto> CreateTableOnPlanAsync(CreateTableOnPlanDto dto)
     {
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
         var table = new Table
         {
             Name = dto.Name.Trim(),
@@ -157,7 +160,7 @@ public class FloorPlanService : IFloorPlanService
         if (table is null) return false;
 
         table.IsDeleted = true;
-        table.UpdatedAt = DateTime.UtcNow;
+        table.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -166,7 +169,7 @@ public class FloorPlanService : IFloorPlanService
 
     public async Task<FloorPlanRegionDto> CreateRegionAsync(CreateRegionDto dto)
     {
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
         var region = new Region
         {
             Name = dto.Name.Trim(),
@@ -194,7 +197,7 @@ public class FloorPlanService : IFloorPlanService
         if (region is null) return false;
 
         region.Name = name.Trim();
-        region.UpdatedAt = DateTime.UtcNow;
+        region.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -206,7 +209,7 @@ public class FloorPlanService : IFloorPlanService
 
         region.GridWidth = Math.Max(200, gridWidth);
         region.GridHeight = Math.Max(150, gridHeight);
-        region.UpdatedAt = DateTime.UtcNow;
+        region.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -221,7 +224,7 @@ public class FloorPlanService : IFloorPlanService
         if (region is null) return false;
 
         region.IsDeleted = true;
-        region.UpdatedAt = DateTime.UtcNow;
+        region.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }

@@ -27,11 +27,15 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<Category>(entity =>
         {
+            // Id policy: PK is ALWAYS database-generated (SQL Server IDENTITY); never set manually.
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             entity.HasQueryFilter(e => !e.IsDeleted);
         });
 
         builder.Entity<Product>(entity =>
         {
+            // Id policy: PK is ALWAYS database-generated (SQL Server IDENTITY); never set manually.
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             entity.Property(e => e.Price).HasColumnType("decimal(18,2)");
             entity.Property(e => e.IsStarred).HasDefaultValue(false);
             entity.HasQueryFilter(e => !e.IsDeleted);
@@ -44,6 +48,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<StockMovement>(entity =>
         {
+            // Id policy: PK is ALWAYS database-generated (SQL Server IDENTITY); never set manually.
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             entity.HasIndex(e => e.ProductId);
             entity.HasIndex(e => e.CreatedAt);
             entity.HasOne(e => e.Product)
@@ -58,6 +64,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<Region>(entity =>
         {
+            // Id policy: PK is ALWAYS database-generated (SQL Server IDENTITY); never set manually.
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             entity.HasQueryFilter(e => !e.IsDeleted);
             entity.Property(e => e.GridWidth).HasDefaultValue(600.0);
             entity.Property(e => e.GridHeight).HasDefaultValue(400.0);
@@ -65,6 +73,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<Table>(entity =>
         {
+            // Id policy: PK is ALWAYS database-generated (SQL Server IDENTITY); never set manually.
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             entity.HasQueryFilter(e => !e.IsDeleted);
             entity.HasOne(e => e.Region)
                 .WithMany(r => r.Tables)
@@ -82,11 +92,15 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<PaymentMethod>(entity =>
         {
+            // Id policy: PK is ALWAYS database-generated (SQL Server IDENTITY); never set manually.
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             entity.HasQueryFilter(e => !e.IsDeleted);
         });
 
         builder.Entity<Order>(entity =>
         {
+            // Id policy: PK is ALWAYS database-generated (SQL Server IDENTITY); never set manually.
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             entity.HasIndex(e => e.Status);
             entity.HasIndex(e => e.TableId);
             entity.HasOne(e => e.Table)
@@ -101,6 +115,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<OrderItem>(entity =>
         {
+            // Id policy: PK is ALWAYS database-generated (SQL Server IDENTITY); never set manually.
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             entity.Property(e => e.UnitPriceAtSale).HasColumnType("decimal(18,2)");
             entity.HasIndex(e => e.OrderId);
             entity.HasIndex(e => e.ProductId);
@@ -118,6 +134,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<Payment>(entity =>
         {
+            // Id policy: PK is ALWAYS database-generated (SQL Server IDENTITY); never set manually.
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             entity.Property(e => e.Amount).HasColumnType("decimal(18,2)");
             // Soft delete: deleted payments never count toward PaidAmount / statistics;
             // the deleted-payments report reads them via IgnoreQueryFilters().
