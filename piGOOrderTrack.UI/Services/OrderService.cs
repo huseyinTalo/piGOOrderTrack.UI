@@ -25,10 +25,14 @@ public class OrderService : IOrderService
 
     public async Task<OrderDetailsDto?> GetActiveOrderForTableAsync(int tableId)
     {
+        // IgnoreQueryFilters: soft-deleted products/methods must still hydrate on
+        // HISTORICAL rows (a filtered ThenInclude would leave the navigation null
+        // and crash MapToDto). Deleted PAYMENTS stay excluded via the filtered include.
         var order = await _db.Orders
+            .IgnoreQueryFilters()
             .Include(o => o.Table)
             .Include(o => o.Items).ThenInclude(i => i.Product)
-            .Include(o => o.Payments).ThenInclude(p => p.PaymentMethod)
+            .Include(o => o.Payments.Where(p => !p.IsDeleted)).ThenInclude(p => p.PaymentMethod)
             .FirstOrDefaultAsync(o => o.TableId == tableId && o.Status == OrderStatus.Open);
 
         return order is null ? null : MapToDto(order);
@@ -757,10 +761,14 @@ public class OrderService : IOrderService
 
     private async Task<Order?> LoadOrderAsync(int orderId)
     {
+        // Same loading pattern as GetActiveOrderForTableAsync: ignore soft-delete
+        // filters so historical Product/PaymentMethod navigations hydrate, while the
+        // filtered include keeps deleted payments out of the DTO.
         return await _db.Orders
+            .IgnoreQueryFilters()
             .Include(o => o.Table)
             .Include(o => o.Items).ThenInclude(i => i.Product)
-            .Include(o => o.Payments).ThenInclude(p => p.PaymentMethod)
+            .Include(o => o.Payments.Where(p => !p.IsDeleted)).ThenInclude(p => p.PaymentMethod)
             .FirstOrDefaultAsync(o => o.Id == orderId);
     }
 
