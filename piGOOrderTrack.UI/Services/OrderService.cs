@@ -28,7 +28,11 @@ public class OrderService : IOrderService
         // IgnoreQueryFilters: soft-deleted products/methods must still hydrate on
         // HISTORICAL rows (a filtered ThenInclude would leave the navigation null
         // and crash MapToDto). Deleted PAYMENTS stay excluded via the filtered include.
+        // AsNoTracking: without it, change-tracker fix-up re-attaches already-tracked
+        // payments (e.g. one soft-deleted a moment ago in the same context) whose
+        // PaymentMethod navigation was never loaded — the exact NRE in MapToDto.
         var order = await _db.Orders
+            .AsNoTracking()
             .IgnoreQueryFilters()
             .Include(o => o.Table)
             .Include(o => o.Items).ThenInclude(i => i.Product)
@@ -764,7 +768,10 @@ public class OrderService : IOrderService
         // Same loading pattern as GetActiveOrderForTableAsync: ignore soft-delete
         // filters so historical Product/PaymentMethod navigations hydrate, while the
         // filtered include keeps deleted payments out of the DTO.
+        // AsNoTracking for the same reason as GetActiveOrderForTableAsync: the DTO map
+        // must see exactly the queried graph, immune to tracker fix-up artifacts.
         return await _db.Orders
+            .AsNoTracking()
             .IgnoreQueryFilters()
             .Include(o => o.Table)
             .Include(o => o.Items).ThenInclude(i => i.Product)
@@ -805,6 +812,7 @@ public class OrderService : IOrderService
                 })
                 .ToList(),
             Payments = order.Payments
+                .Where(p => !p.IsDeleted)   // defensive: never map soft-deleted payments
                 .OrderBy(p => p.PaidAt)
                 .Select(p => new PaymentDto
                 {
