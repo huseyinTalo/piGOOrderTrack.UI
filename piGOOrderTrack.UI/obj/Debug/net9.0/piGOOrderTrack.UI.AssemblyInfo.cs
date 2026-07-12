@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("piGOOrderTrack.UI")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+21207081fd2f7ff20e149cd8cf5db8b834328bbb")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+13818af4a2c472f35bc6ec27173acddea317c125")]
 [assembly: System.Reflection.AssemblyProductAttribute("piGOOrderTrack.UI")]
 [assembly: System.Reflection.AssemblyTitleAttribute("piGOOrderTrack.UI")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
