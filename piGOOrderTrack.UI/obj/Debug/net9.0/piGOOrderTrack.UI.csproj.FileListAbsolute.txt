@@ -460,3 +460,11 @@ C:/Users/79153/Desktop/True Path/GITHUB/piGOTrackUI/piGOOrderTrack.UI/piGOOrderT
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/compressed/ja1wymj2f4-{0}-u99uz8tbxu-u99uz8tbxu.gz
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/piGOOrderTrack.UI.sourcelink.json
 /home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/obj/Debug/net9.0/compressed/btgn9eew3r-{0}-mqjk33wd3k-mqjk33wd3k.gz
+/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/bin/Debug/net9.0/ClosedXML.dll
+/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/bin/Debug/net9.0/ClosedXML.Parser.dll
+/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/bin/Debug/net9.0/DocumentFormat.OpenXml.dll
+/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/bin/Debug/net9.0/DocumentFormat.OpenXml.Framework.dll
+/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/bin/Debug/net9.0/ExcelNumberFormat.dll
+/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/bin/Debug/net9.0/RBush.dll
+/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/bin/Debug/net9.0/SixLabors.Fonts.dll
+/home/user/piGOOrderTrack.UI/piGOOrderTrack.UI/bin/Debug/net9.0/System.IO.Packaging.dll
