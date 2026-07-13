@@ -393,6 +393,167 @@ const OrderModal = (function () {
         if (sum > 0) el('omPaymentAmount').value = sum.toFixed(2);
     }
 
+    // ─── Payments ────────────────────────────────────────────────────────────
+
+    function selectedMethod() {
+        return (paymentMethods || []).find(m => m.id === selectedMethodId) || null;
+    }
+
+    function renderMethodCards() {
+        const wrap = el('omMethodCards');
+        wrap.innerHTML = '';
+        (paymentMethods || []).forEach(m => {
+            const card = document.createElement('div');
+            card.className = 'pay-method-card' + (m.id === selectedMethodId ? ' selected' : '') + (m.isSystem ? ' discount' : '');
+            card.textContent = m.name;
+            card.addEventListener('click', () => {
+                selectedMethodId = m.id;
+                renderMethodCards();
+            });
+            wrap.appendChild(card);
+        });
+        updateDiscountModeUi();
+    }
+
+    function updateDiscountModeUi() {
+        const m = selectedMethod();
+        const group = el('omDiscountModeGroup');
+        group.style.display = m && m.isSystem ? '' : 'none';
+        if (!(m && m.isSystem)) discountMode = 'amount';
+        el('omModeAmount').classList.toggle('active', discountMode === 'amount');
+        el('omModePercent').classList.toggle('active', discountMode === 'percent');
+        el('omPaymentAmount').placeholder = discountMode === 'percent' ? '%' : 'Tutar';
+    }
+
+    function effectiveTotals() {
+        let total = 0, paid = 0;
+        if (order) {
+            order.items.forEach(i => {
+                if (i.status === 1) return;
+                if (mode === 'closed' && draftCancels.some(c => c.orderItemId === i.id)) return;
+                total += i.lineTotal;
+            });
+            order.payments.forEach(p => {
+                if (mode === 'closed' && removePayments.some(r => r.paymentId === p.id)) return;
+                paid += p.amount;
+            });
+        }
+        addPayments.forEach(a => paid += a.amount);
+        const draftTotal = draft.reduce((s, d) => s + d.price * d.quantity, 0);
+        return { total: total + (mode === 'closed' ? draftTotal : 0), draftTotal, paid };
+    }
+
+    function renderPayments() {
+        const body = el('omPaymentsBody');
+        body.innerHTML = '';
+        if (!order && !addPayments.length) return;
+
+        (order ? order.payments : []).forEach(p => {
+            const removed = mode === 'closed' && removePayments.some(r => r.paymentId === p.id);
+            const tr = document.createElement('tr');
+            if (removed) tr.className = 'text-decoration-line-through text-muted';
+
+            const methodTd = document.createElement('td');
+            if (mode === 'closed' && !removed && !readOnly) {
+                const sel = document.createElement('select');
+                sel.className = 'form-select form-select-sm';
+                sel.style.maxWidth = '150px';
+                sel.innerHTML = paymentMethods.map(m =>
+                    `<option value="${m.id}"${m.id === (changeMethods[p.id] ?? p.paymentMethodId) ? ' selected' : ''}>${esc(m.name)}</option>`).join('');
+                sel.addEventListener('change', () => {
+                    const v = parseInt(sel.value, 10);
+                    if (v === p.paymentMethodId) delete changeMethods[p.id];
+                    else changeMethods[p.id] = v;
+                });
+                methodTd.appendChild(sel);
+            } else {
+                methodTd.textContent = p.paymentMethodName + (p.isDiscount ? ' (indirim)' : '');
+            }
+
+            const amountTd = document.createElement('td');
+            amountTd.className = 'text-end';
+            amountTd.textContent = formatMoney(p.amount);
+
+            const actionTd = document.createElement('td');
+            actionTd.className = 'text-end';
+            if (!readOnly) {
+                const btn = document.createElement('button');
+                btn.className = `btn btn-sm ${removed ? 'btn-outline-secondary' : 'btn-outline-danger'} py-0`;
+                btn.textContent = removed ? 'geri al' : 'Sil';
+                btn.addEventListener('click', async () => {
+                    if (removed) {
+                        removePayments = removePayments.filter(r => r.paymentId !== p.id);
+                        renderPayments(); renderTotals();
+                        return;
+                    }
+                    // Payment deletion asks NO reason — only a Bootstrap confirm (§5.6).
+                    if (!await confirmDialog(`${formatMoney(p.amount)} tutarındaki ödeme silinecek.`, 'Ödeme Silme')) return;
+                    if (mode === 'live') {
+                        try {
+                            order = await postJson('/Orders/RemovePayment', { paymentId: p.id });
+                            renderAll();   // selection state survives: badges re-applied from selUnits
+                            showToast('Ödeme silindi.');
+                            if (onChanged) onChanged();
+                        } catch (e) { showToast(e.message, 'error'); }
+                    } else {
+                        removePayments.push({ paymentId: p.id });
+                        delete changeMethods[p.id];
+                        renderPayments(); renderTotals();
+                    }
+                });
+                actionTd.appendChild(btn);
+            }
+
+            tr.append(methodTd, amountTd, actionTd);
+            body.appendChild(tr);
+        });
+
+        addPayments.forEach((a, idx) => {
+            const tr = document.createElement('tr');
+            tr.className = 'table-info';
+            tr.innerHTML = `<td></td><td class="text-end"></td><td class="text-end"></td>`;
+            tr.children[0].textContent = `${a.methodName} (taslak)`;
+            tr.children[1].textContent = formatMoney(a.amount);
+            const btn = document.createElement('button');
+            btn.className = 'btn btn-sm btn-outline-danger py-0';
+            btn.textContent = 'Kaldır';
+            btn.addEventListener('click', () => { addPayments.splice(idx, 1); renderPayments(); renderTotals(); });
+            tr.children[2].appendChild(btn);
+            body.appendChild(tr);
+        });
+    }
+
+    // ─── Totals + buttons ────────────────────────────────────────────────────
+
+    function hasClosedDraftChanges() {
+        return draft.length || draftCancels.length || removePayments.length ||
+            Object.keys(changeMethods).length || addPayments.length;
+    }
+
+    function renderTotals() {
+        const t = effectiveTotals();
+
+        if (mode === 'live') {
+            const total = order ? order.totalAmount : 0;
+            const paid = order ? order.paidAmount : 0;
+            el('omTotal').textContent = formatMoney(total);
+            el('omPaid').textContent = formatMoney(paid);
+            el('omRemaining').textContent = formatMoney(total - paid);
+            el('omDraftTotal').textContent = formatMoney(t.draftTotal);
+            el('omDraftInfo').style.display = t.draftTotal > 0 ? '' : 'none';
+            el('omSaveBtn').disabled = draft.length === 0;
+            el('omCloseOrderBtn').style.display = '';
+            el('omCloseOrderBtn').disabled = !order || order.remainingAmount !== 0;
+        } else {
+            el('omTotal').textContent = formatMoney(t.total);
+            el('omPaid').textContent = formatMoney(t.paid);
+            el('omRemaining').textContent = formatMoney(t.total - t.paid);
+            el('omDraftInfo').style.display = 'none';
+            el('omSaveBtn').disabled = readOnly || !hasClosedDraftChanges();
+            el('omCloseOrderBtn').style.display = 'none';
+        }
+    }
+
     function refreshTables() {
         renderItems();
         renderTotals();
