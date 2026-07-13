@@ -37,6 +37,13 @@
     transition: opacity .15s;
 }
 .live-table:hover { opacity: 0.85; }
+.live-table .tbl-name {
+    font-weight: 700;
+    max-width: 92%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .live-table.free  { background: #d1e7dd; border-color: #198754; color: #0a3622; }
 .live-table.occupied { background: #f8d7da; border-color: #dc3545; color: #58151c; }
 .live-table .occupancy-timer { font-size: .65rem; font-variant-numeric: tabular-nums; }
@@ -140,10 +147,15 @@ function renderTabs() {
         el.style.width = t.width + 'px';
         el.style.height = t.height + 'px';
         el.style.borderRadius = isCircle ? '50%' : '6px';
-        // Order name (when set) replaces the table name; reverts on close since
-        // only open orders carry openOrderName.
+        // Two-line label: bold name on top (order name replaces table name while
+        // open — reverts on close), small occupancy timer below. Font is computed
+        // from the LOGICAL box size, so it stays right under CSS scaling.
+        const label = t.isOccupied && t.openOrderName ? t.openOrderName : t.name;
         const nameSpan = document.createElement('span');
-        nameSpan.textContent = t.isOccupied && t.openOrderName ? t.openOrderName : t.name;
+        nameSpan.className = 'tbl-name';
+        nameSpan.textContent = label;
+        nameSpan.title = label;
+        nameSpan.style.fontSize = tableLabelFont(t.width, t.height, label) + 'px';
         el.appendChild(nameSpan);
         if (t.isOccupied && t.openedAt) {
             const timer = document.createElement('span');

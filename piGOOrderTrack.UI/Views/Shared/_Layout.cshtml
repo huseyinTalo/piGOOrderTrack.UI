@@ -59,6 +59,30 @@
     </div>
 
     
+    <!-- App-wide notification toasts (success/info; Bootstrap 5, no SweetAlert2) -->
+    <div id="appToastContainer" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 2000;"></div>
+
+    <!-- Reusable confirmation modal for destructive actions -->
+    <div class="modal fade" id="appConfirmModal" tabindex="-1" aria-hidden="true" style="z-index: 1990;">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title confirm-title">Onay</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="confirm-message"></div>
+                    <textarea class="form-control form-control-sm mt-2 confirm-input" rows="2" style="display:none;"></textarea>
+                    <div class="text-danger small mt-1 confirm-input-error" style="display:none;"></div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Vazgeç</button>
+                    <button type="button" class="btn btn-sm btn-danger confirm-ok">Evet</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>

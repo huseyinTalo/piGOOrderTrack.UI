@@ -27,12 +27,12 @@ A single-tenant cafe management web application. One admin manages categories, p
 | Interactivity | **Vanilla JS `fetch` (AJAX)** for the order modal, floor plan + statistics JSON endpoints |
 | Statistics UI | **Card-based summary + tables** (NO Chart.js, NO heatmap — removed) |
 | Floor plan | **interact.js** (minimal self-hosted implementation in `wwwroot/lib/interactjs`) — see §14 |
-| Confirmations | SweetAlert2 (optional) — **self-hosted** in `wwwroot/lib` if used |
+| Dialogs/notifications | **Bootstrap 5 only**: reusable confirm modal for destructive actions + toasts for success/info (SweetAlert2 REMOVED) |
 | Hosting | Plesk (IIS / ASP.NET Core Module) |
 
 **Explicitly NOT used:** multi-tenancy, SignalR, PWA/service workers, real-time updates, tax/VAT calculation, multi-currency. Currency is Turkish Lira (₺), tax-free, simple decimals.
 
-**Client assets are self-hosted, not CDN.** Vendor Bootstrap (CSS + JS), interact.js, and SweetAlert2 (if used) as static files under `wwwroot/lib/<name>/` and reference them with local `~/lib/...` paths. No runtime dependency on any external CDN — everything ships in the published output and works on a closed/offline network. Pin exact versions (don't track "latest").
+**Client assets are self-hosted, not CDN.** Vendor Bootstrap (CSS + JS) and interact.js as static files under `wwwroot/lib/<name>/` and reference them with local `~/lib/...` paths. No runtime dependency on any external CDN — everything ships in the published output and works on a closed/offline network. Pin exact versions (don't track "latest").
 
 ---
 
@@ -226,7 +226,7 @@ An order can be closed only when **`PaidAmount == TotalAmount`** (fully covered)
 ### 5.6 Cancellation & payment deletion (reason REQUIRED, min 5 chars)
 Cancellation is at the **item level**. Cancelling sets `Status = Cancelled`, stamps `CancelledAt`, stores the **mandatory `CancelReason` (min 5 characters, validated server-side)** and removes the item's amount from the total. Cancelled items are never deleted — they feed the cancelled-items report (§6.5) but are **removed from the order modal's item/summary tables** and contribute to **no money statistic**. (If the product is stock-tracked, cancelling also restores stock — see §5.12.)
 
-Deleting a payment likewise requires a **mandatory `DeleteReason` (min 5 characters)** and is a **soft delete** (`IsDeleted`, `DeletedAt`): the row is kept for the deleted-payments report but never counts toward `PaidAmount`, Collected or the method breakdown, and disappears from the modal's payment list.
+Deleting a payment asks **NO reason** (a Bootstrap confirm only) — the min-5-char rule applies to ITEM cancellation exclusively. Deletion is still a **soft delete** (`IsDeleted`, `DeletedAt`; `DeleteReason` remains an optional column): the row is kept for the deleted-payments report but never counts toward `PaidAmount`, Collected or the method breakdown, and disappears from the modal's payment list.
 
 ### 5.7 Soft delete everywhere
 Category, Region, Table, Product, and PaymentMethod use `IsDeleted` (soft delete). The CRUD "delete" action sets `IsDeleted = true`; it never removes the row, so historical orders and statistics stay intact. Deleted tables' statistics are preserved.
@@ -272,9 +272,8 @@ Each product has a `TrackStock` flag, toggled by a **separate button/toggle** on
 Order entry happens in a **Bootstrap 5 modal** on the live floor plan (§14), not on a separate page. The modal has three parts:
 
 1. **Product picker** — products as cards, **categories as separate nav-tabs**; the **default tab is "★ Favoriler"** (starred products, §5.11). Tapping a card adds to the draft (with quantity).
-2. **Order items (interactive, left column)** — items listed **one row per item (ungrouped)** in an aligned table: **product / quantity / unit price / line total**. **Unit-by-unit amount fill:** each tap on a row adds **ONE unit** of that product to the payment amount box (5 units = 5 taps fills all 5); tapping **once past the row's quantity resets that row's selection to 0** — there is no separate decrement button. **Per-item cancel (§5.6, reason required) lives here.** **Cancelled items are REMOVED from this table** (and from the summary) — they appear only in the cancelled-items report (§6.5).
-3. **Order summary (READ-ONLY, RIGHT column)** — the same items shown **grouped by product** in an aligned table (**product / quantity / unit price / amount**, e.g. "Çay ×3 — 90 ₺"). Purely informational: **no selection, no amount-prefill, no cancel, no interaction**. It complements — never replaces — the order-items section; both are visible at the same time.
-4. **Payment** — payment methods as **cards** (active methods only, incl. the dashed **"İndirim"** card §5.15 with its ₺/% toggle), a **"Tamamını Öde"** button that fills the amount box with the remaining total, and unit-selections in the ORDER-ITEMS table (part 2) prefill the amount. **Amount prefill is convenience only** — the §5.3 amount-based payment model is unchanged (no item↔payment link). Deleted payments disappear from the payment list (soft delete, §5.6).
+2. **Order items (interactive, left column — the ONLY item table; the read-only grouped summary was REMOVED)** — items listed **one row per item (ungrouped)** in an aligned table: **product / quantity / unit price / line total**. **Unit-by-unit amount fill:** each tap on a row adds **ONE unit** of that product to the payment amount box (5 units = 5 taps fills all 5); tapping **once past the row's quantity resets that row's selection to 0** — there is no separate decrement button. **Selection lives in a JS STATE object (never the DOM) and is re-applied after every render, and is mirrored to `sessionStorage` (`orderSelection:{orderId}`)** so it survives payment adds/deletes and modal re-opens; the key is cleared when the order is closed or the correction is saved. **Per-item cancel (§5.6, reason required via the Bootstrap confirm modal) lives here.** **Cancelled items are REMOVED from this table** — they appear only in the cancelled-items report (§6.5).
+3. **Payment** — payment methods as **cards** (active methods only, incl. the dashed **"İndirim"** card §5.15 with its ₺/% toggle), a **"Tamamını Öde"** button that fills the amount box with the remaining total, and unit-selections in the ORDER-ITEMS table (part 2) prefill the amount. **Amount prefill is convenience only** — the §5.3 amount-based payment model is unchanged (no item↔payment link). Deleted payments disappear from the payment list (soft delete, §5.6).
 
 **Strike-through rule (VISUAL ONLY — no item↔payment link in the money model):**
 - **Rule A (default):** when the order is **Closed**, ALL items render struck-through.
@@ -282,7 +281,7 @@ Order entry happens in a **Bootstrap 5 modal** on the live floor plan (§14), no
 - In every other case (Tamamını Öde, manually typed amount) nothing is struck until close.
 - **Deleting a payment un-strikes** the items it had marked.
 
-Products tapped in the picker accumulate in a **client-side draft**; **nothing is written** to the database until **Kaydet (Save)**. On Save (single transaction): if the table has no Open order, create `Order(Open)` + all draft items; if it has one, append the items to it. Stock decrement + `OrderSale` movements happen server-side at Save time, and all §5 invariants are re-validated there. Closing the modal without saving writes nothing. Once an order exists, payments (add/remove), item cancel, name edit and Close run in the same modal via the existing AJAX endpoints and **persist immediately** (they are not drafted).
+**Save flow:** Kaydet asks **no confirmation**, sits at the **bottom of the modal as a full-width action button**, and reports the result with a **Bootstrap toast** ("Sipariş kaydedildi") — never a blocking dialog. Products tapped in the picker accumulate in a **client-side draft**; **nothing is written** to the database until **Kaydet (Save)**. On Save (single transaction): if the table has no Open order, create `Order(Open)` + all draft items; if it has one, append the items to it. Stock decrement + `OrderSale` movements happen server-side at Save time, and all §5 invariants are re-validated there. Closing the modal without saving writes nothing. Once an order exists, payments (add/remove), item cancel, name edit and Close run in the same modal via the existing AJAX endpoints and **persist immediately** (they are not drafted).
 
 ### 5.14 Editing closed orders (7-day back-office correction window)
 A **closed-orders list** page shows Closed orders (close time `dd/MM/yyyy HH:mm`, table, total, payment methods used); clicking a row opens the correction modal. **The correction modal is the SAME component as the order modal (§5.13)** — same picker/summary/payment layout — but in closed-edit mode: item **add** and **cancel** plus payment add/remove/**method change** are all drafted client-side. Only orders whose `ClosedAt` is within the **last 7 days** are editable; older orders open **read-only**.
@@ -334,13 +333,15 @@ A separate statistic for a selected date range; default window 06:00→03:00 bus
   - **Category filter:** all categories or one selected category (server-side `categoryId` filter on `Product.CategoryId`).
   - **Sorting:** the quantity and revenue columns are sortable, descending ↔ ascending (client-side toggle).
 - **SEPARATE table 1 — cancelled items:** product, quantity, amount, **cancel reason (`CancelReason`)**, date (`CancelledAt`). Included in NO money statistic.
-- **SEPARATE table 2 — deleted payments:** amount, payment method, **delete reason (`DeleteReason`)**, date (`DeletedAt`). Included in NO money statistic.
+- **SEPARATE table 2 — deleted payments:** amount, payment method, date (`DeletedAt`) — **no reason column** (payment deletion asks none). Included in NO money statistic.
 
 ### 6.6 Date/time display format (app-wide)
 **One format everywhere** — display AND all date-picker inputs: **`dd/MM/yyyy HH:mm`** (no seconds). Use the shared helpers (`DateDisplay` in C#, `formatDate`/`formatTime`/`formatDateTime` in `site.js`). Display-only — stored `DateTime` values are untouched. **Single exception:** the table occupancy timer (§14.3) shows an elapsed duration as `HH:mm`.
 
-### 6.7 Date inputs default-filled
-On every statistics/report screen and the closed-orders list, the from/to date-time inputs are **pre-filled client-side at page load** (never empty): stats screens with the current business-day window start → now; the closed-orders list with the last 7 days → now.
+### 6.7 Hour-only time pickers + default-filled inputs
+All TIME pickers (statistics/report ranges, business-day window) select **whole hours only — no minutes, 24-hour, no AM/PM** (a date input + an hour `<select>` 00–23). Display of timestamps stays `dd/MM/yyyy HH:mm`.
+
+On every statistics/report screen and the closed-orders list, the from/to inputs are **pre-filled client-side at page load** (never empty): stats screens with the current business-day window start → now; the closed-orders list with the last 7 days → now.
 
 ---
 
@@ -440,12 +441,12 @@ Primary keys are **always database-generated** (SQL Server IDENTITY; every entit
 - **Product create/edit:** required **category** dropdown; a **separate "Track stock" toggle/button** — when ON, reveal an initial **stock quantity** input; when OFF, stock is hidden entirely.
 - **Product details view:** for stock-tracked products, a **stock tracking** section showing current quantity, a **manual adjust/restock** control, and the **movement history** (date, reason, change, resulting stock). Non-tracked products show no stock section.
 - **Tables view = live floor plan (§14):** the default landing page; **regions as tabs**, color-coded free vs occupied tables with seat dots and a live **occupancy timer (HH:mm)** on occupied tables. **If the open order has a `Name`, it is shown on the table INSTEAD of the table name** (reverts to the table name when the order closes). Tapping a table opens the **order modal** (no separate page).
-- **Order modal (Bootstrap 5, shared component §5.13/§5.14):** product picker as **cards with category nav-tabs, "★ Favoriler" default tab** (§5.11); tapping a card adds to a **client-side draft** — **nothing persists until Kaydet**. TWO separate sections, both visible at once: **Order items** (interactive, LEFT: aligned columns product/qty/unit price/line total; **tap = +1 unit** into the payment amount, one tap past the quantity resets that row to 0; per-item cancel §5.6 with mandatory reason) and **Order summary** (read-only, RIGHT column, grouped by product, aligned columns, no interaction). **Cancelled items and deleted payments disappear from these tables.** **Payment methods as cards** (incl. dashed **"İndirim"** with ₺/% toggle, §5.15) + **"Tamamını Öde"**. Strike-through per §5.13's visual rule (close = all struck; select-then-pay = only those struck; deleting the payment un-strikes). For stock-tracked products show available stock and block when insufficient (§5.12). Once the order exists: name edit, per-item cancel, add/delete payments → **Total / Paid / Remaining**, and a **Close** button disabled until `Remaining == 0` (§5.5) — these persist immediately via **AJAX**, no full page reloads. (Transfer/merge per §5.10 remains available via the order endpoints.) The same component drives closed-order corrections (§5.14).
+- **Order modal (Bootstrap 5, shared component §5.13/§5.14):** product picker as **cards with category nav-tabs, "★ Favoriler" default tab** (§5.11); tapping a card adds to a **client-side draft** — **nothing persists until Kaydet**. A single **Order items** table (aligned columns product/qty/unit price/line total; **tap = +1 unit** into the payment amount, one tap past the quantity resets that row to 0; selection kept in JS state + sessionStorage so it survives re-renders and re-opens; per-item cancel §5.6 with mandatory reason) — the read-only grouped summary was REMOVED. **Cancelled items and deleted payments disappear from these tables.** **Payment methods as cards** (incl. dashed **"İndirim"** with ₺/% toggle, §5.15) + **"Tamamını Öde"**. Strike-through per §5.13's visual rule (close = all struck; select-then-pay = only those struck; deleting the payment un-strikes). For stock-tracked products show available stock and block when insufficient (§5.12). Once the order exists: name edit, per-item cancel, add/delete payments → **Total / Paid / Remaining**, and a **Close** button disabled until `Remaining == 0` (§5.5) — these persist immediately via **AJAX**, no full page reloads. (Transfer/merge per §5.10 remains available via the order endpoints.) The same component drives closed-order corrections (§5.14).
 - **Product list:** an AJAX **star toggle** per row to mark/unmark Favorites (§5.11).
 - **Closed orders page:** list; clicking a row opens the shared order modal in 7-day correction mode per §5.14.
 - **Statistics page:** card-based summary + product sales report with **category filter + sortable columns** per §6 (no charts).
 - **Date/time:** one format everywhere, `dd/MM/yyyy HH:mm` (§6.6); date inputs default-filled on load (§6.7).
-- **SweetAlert2** for delete/cancel/transfer/close/stock-adjust confirmations (optional, lightweight).
+- **Dialog policy (Bootstrap 5 only):** destructive actions (item cancel, payment delete, table/region/product delete, close order) confirm via the reusable **Bootstrap confirm modal** (`_Layout`'s `#appConfirmModal`, `confirmDialog()` — supports an optional reason input); success/info feedback via **Bootstrap toasts** (`showToast()`). SweetAlert2 is NOT used.
 - **Currency:** Turkish Lira `₺`, two decimals, tax-free. Format consistently (e.g. `120,00 ₺`).
 - Keep pages light; paginate long product/order lists.
 
@@ -502,7 +503,7 @@ DOM-based (no canvas): each table is an absolutely positioned `<div>` inside its
 ### 14.2 Single editor page (`FloorPlan/Index`) — regions as TABS
 Region add/rename/resize/delete **and** table add/edit/delete **and** drag/resize layout all live on **one page**; every operation goes through the AJAX→JSON pattern (`FloorPlanController` → `FloorPlanService`). There are no separate Region/Table CRUD pages or controllers. Inter-region moves via the region dropdown in the table edit panel. Layout changes batch-save via `SaveLayout` (server clamps positions/sizes to the region's grid bounds).
 
-**Regions render as Bootstrap 5 nav-tabs on EVERY page that shows the plan (editor AND live view)** — not stacked panels. One region grid is visible at a time; adding a region adds a tab (and activates it). Each region grid stays responsive per §14.6.
+**Regions render as Bootstrap 5 nav-tabs on EVERY page that shows the plan (editor AND live view)** — not stacked panels. One region grid is visible at a time; adding a region adds a tab (and activates it). Each region grid stays responsive per §14.7.
 
 ### 14.3 Live view (`FloorPlan/Live`) — default landing page
 Region tabs (§14.2); free/occupied color coding; tapping a table opens the **order modal** (§5.13). Occupancy refreshes after save/close.
@@ -511,13 +512,16 @@ Region tabs (§14.2); free/occupied color coding; tapping a table opens the **or
 
 **Order name on the table:** when the open order has a `Name`, the live view renders it **instead of the table name**; when the order is closed the table name returns (the plan data carries `OpenOrderName` only for open orders).
 
-### 14.4 Seat visualization
+### 14.4 Table labels + minimum size
+Label font is computed from the table's **logical** box (valid under CSS scaling): `fontSize = clamp(10px, min(width, height) × 0.18, 20px)`; names longer than ~12 chars drop one step; overflow gets **ellipsis** with the full name in `title`. The live label is **two lines**: bold name (order name replaces table name while open) on top, small occupancy timer below. **Minimum table size 100×70** (enforced in the editor via interact.js `restrictSize`, in JS clamps AND server-side); **default new table 120×80**.
+
+### 14.5 Seat visualization
 `Seats` renders as small **dots on the table shape's perimeter** in BOTH editor and live view — rectangles distribute dots along the four edges (perimeter walk), circles place them around the circumference (trigonometry). The order modal header shows a seat-count badge.
 
-### 14.5 Grid — fixed 1px (no selector)
+### 14.6 Grid — fixed 1px (no selector)
 The grid step is a **fixed 1px** for both the visual grid and snapping (there is no grid-size selector). Snapping to 1px = rounding to integers in logical coordinates; a 1px visual grid has no visible pattern, so containers use a plain background. Snap origin is the container's top-left (0,0).
 
-### 14.6 Responsive scaling + drift-free drag (edit AND live)
+### 14.7 Responsive scaling + drift-free drag (edit AND live)
 Both the editor and the live view scale **each region's grid to its card width, preserving aspect ratio**, via a `transform: scale()` wrapper (`transform-origin: top left`). Positions always stay in **logical units**; only rendering is scaled.
 
 Because the editor is scaled, interact.js pointer deltas must be converted from screen to logical space. The drift-free drag model:

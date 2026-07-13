@@ -116,7 +116,6 @@ public class StatisticsService : IStatisticsService
             {
                 Amount = p.Amount,
                 PaymentMethodName = p.PaymentMethod.Name,
-                DeleteReason = p.DeleteReason,
                 DeletedAt = p.DeletedAt!.Value
             })
             .ToListAsync();

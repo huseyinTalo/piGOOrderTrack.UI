@@ -40,11 +40,10 @@ public class CancelledItemRowDto
     public DateTime CancelledAt { get; set; }
 }
 
-/// <summary>Deleted-payments report row (NOT part of any money statistic).</summary>
+/// <summary>Deleted-payments report row (NOT part of any money statistic). No reason column — deleting a payment asks none.</summary>
 public class DeletedPaymentRowDto
 {
     public decimal Amount { get; set; }
     public string PaymentMethodName { get; set; } = string.Empty;
-    public string? DeleteReason { get; set; }
     public DateTime DeletedAt { get; set; }
 }

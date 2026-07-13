@@ -288,11 +288,8 @@ public class OrderService : IOrderService
 
     public async Task<OrderServiceResult> RemovePaymentAsync(int paymentId, string? reason)
     {
-        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5)
-        {
-            return OrderServiceResult.Fail("Silme açıklaması zorunludur (en az 5 karakter).");
-        }
-
+        // No reason is required for payment deletion (only ITEM cancellation keeps
+        // the mandatory min-5-char reason, §5.6). A reason is stored if provided.
         var payment = await _db.Payments.Include(p => p.Order).FirstOrDefaultAsync(p => p.Id == paymentId);
         if (payment is null)
         {
@@ -310,7 +307,7 @@ public class OrderService : IOrderService
         // this payment disappear with it (visual undo).
         payment.IsDeleted = true;
         payment.DeletedAt = _clock.Now;
-        payment.DeleteReason = reason.Trim();
+        payment.DeleteReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         await _db.SaveChangesAsync();
 
         return OrderServiceResult.Ok((await GetOrderAsync(orderId))!);
@@ -672,14 +669,9 @@ public class OrderService : IOrderService
             }
         }
 
-        // 2) Remove payments (reason required, min 5 chars; soft delete for the report)
+        // 2) Remove payments (NO reason required; soft delete for the report)
         foreach (var remove in request.RemovePayments ?? new List<RemovePaymentDraftDto>())
         {
-            if (string.IsNullOrWhiteSpace(remove.Reason) || remove.Reason.Trim().Length < 5)
-            {
-                return OrderServiceResult.Fail("Silme açıklaması zorunludur (en az 5 karakter).");
-            }
-
             var payment = order.Payments.FirstOrDefault(p => p.Id == remove.PaymentId);
             if (payment is null)
             {
@@ -692,7 +684,7 @@ public class OrderService : IOrderService
             // excludes IsDeleted rows instead.
             payment.IsDeleted = true;
             payment.DeletedAt = now;
-            payment.DeleteReason = remove.Reason.Trim();
+            payment.DeleteReason = string.IsNullOrWhiteSpace(remove.Reason) ? null : remove.Reason.Trim();
         }
 
         // 3) Change payment methods

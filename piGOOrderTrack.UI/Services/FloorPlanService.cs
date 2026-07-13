@@ -9,7 +9,10 @@ public class FloorPlanService : IFloorPlanService
 {
     private readonly ApplicationDbContext _db;
 
-    private const double DefaultTableSize = 80;
+    private const double DefaultTableWidth = 120;
+    private const double DefaultTableHeight = 80;
+    private const double MinTableWidth = 100;
+    private const double MinTableHeight = 70;
     private const double DefaultRegionWidth = 600;
     private const double DefaultRegionHeight = 400;
 
@@ -102,8 +105,8 @@ public class FloorPlanService : IFloorPlanService
 
             table.PosX = Clamp(item.PosX, 0, Math.Max(0, gw - item.Width));
             table.PosY = Clamp(item.PosY, 0, Math.Max(0, gh - item.Height));
-            table.Width = Clamp(item.Width, 40, gw);
-            table.Height = Clamp(item.Height, 40, gh);
+            table.Width = Clamp(item.Width, MinTableWidth, gw);
+            table.Height = Clamp(item.Height, MinTableHeight, gh);
             table.Rotation = item.Rotation;
             table.Shape = item.Shape;
             table.Seats = item.Seats;
@@ -122,8 +125,8 @@ public class FloorPlanService : IFloorPlanService
             RegionId = dto.RegionId,
             PosX = dto.PosX,
             PosY = dto.PosY,
-            Width = dto.Width > 0 ? dto.Width : DefaultTableSize,
-            Height = dto.Height > 0 ? dto.Height : DefaultTableSize,
+            Width = Math.Max(MinTableWidth, dto.Width > 0 ? dto.Width : DefaultTableWidth),
+            Height = Math.Max(MinTableHeight, dto.Height > 0 ? dto.Height : DefaultTableHeight),
             Shape = dto.Shape,
             Seats = dto.Seats,
             CreatedAt = now,

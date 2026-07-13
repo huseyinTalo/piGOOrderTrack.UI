@@ -579,7 +579,7 @@ namespace piGOOrderTrack.UI.Migrations
                     b.Property<double>("Width")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("float")
-                        .HasDefaultValue(80.0);
+                        .HasDefaultValue(120.0);
 
                     b.HasKey("Id");
 

@@ -12,11 +12,17 @@
         <div class="row g-2 align-items-end">
             <div class="col-auto">
                 <label class="form-label form-label-sm mb-0">Başlangıç</label>
-                <input id="filterFrom" type="datetime-local" class="form-control form-control-sm" />
+                <div class="d-flex gap-1">
+                    <input id="filterFromDate" type="date" class="form-control form-control-sm" />
+                    <select id="filterFromHour" class="form-select form-select-sm" style="width:74px;" title="Saat (dakika yok)"></select>
+                </div>
             </div>
             <div class="col-auto">
                 <label class="form-label form-label-sm mb-0">Bitiş</label>
-                <input id="filterTo" type="datetime-local" class="form-control form-control-sm" />
+                <div class="d-flex gap-1">
+                    <input id="filterToDate" type="date" class="form-control form-control-sm" />
+                    <select id="filterToHour" class="form-select form-select-sm" style="width:74px;" title="Saat (dakika yok)"></select>
+                </div>
             </div>
             <div class="col-auto">
                 <button id="applyFilterBtn" class="btn btn-sm btn-primary">Uygula</button>
@@ -119,7 +125,6 @@
             <tr>
                 <th class="text-end">Tutar</th>
                 <th>Ödeme Yöntemi</th>
-                <th>Silme Sebebi</th>
                 <th>Tarih</th>
             </tr>
         </thead>
@@ -136,19 +141,22 @@
         let sortDesc = true;
         let currentSummary = null;
 
-        // Date inputs are pre-filled on load (client-side): current business day 06:00 → now.
-        (function fillDefaultDates() {
+        // Hour-only pickers (24h, no minutes), pre-filled on load:
+        // current business day 06:00 → now (00:00–03:00 belongs to the previous business day).
+        function fillDefaultDates() {
             const now = new Date();
             const start = new Date(now);
-            if (now.getHours() < 3) start.setDate(start.getDate() - 1);   // 00:00–03:00 belongs to the previous business day
-            start.setHours(6, 0, 0, 0);
-            document.getElementById('filterFrom').value = toLocalInputValue(start);
-            document.getElementById('filterTo').value = toLocalInputValue(now);
-        })();
+            if (now.getHours() < 3) start.setDate(start.getDate() - 1);
+            document.getElementById('filterFromDate').value = toDateInputValue(start);
+            fillHourSelect(document.getElementById('filterFromHour'), 6);
+            document.getElementById('filterToDate').value = toDateInputValue(now);
+            fillHourSelect(document.getElementById('filterToHour'), now.getHours());
+        }
+        fillDefaultDates();
 
         function currentFilterQuery(withCategory) {
-            const from = document.getElementById('filterFrom').value;
-            const to = document.getElementById('filterTo').value;
+            const from = hourRangeValue('filterFromDate', 'filterFromHour');
+            const to = hourRangeValue('filterToDate', 'filterToHour');
             const params = new URLSearchParams();
             if (from) params.set('from', from);
             if (to) params.set('to', to);
@@ -298,17 +306,16 @@
             const body = document.getElementById('deletedPaymentsBody');
             body.innerHTML = '';
             if (!rows.length) {
-                body.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Bu aralıkta silinen ödeme yok.</td></tr>';
+                body.innerHTML = '<tr><td colspan="3" class="text-center text-muted">Bu aralıkta silinen ödeme yok.</td></tr>';
                 return;
             }
             rows.forEach(r => {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `<td class="text-end"></td><td></td><td></td><td></td>`;
+                tr.innerHTML = `<td class="text-end"></td><td></td><td></td>`;
                 const tds = tr.querySelectorAll('td');
                 tds[0].textContent = formatMoney(r.amount);
                 tds[1].textContent = r.paymentMethodName;
-                tds[2].textContent = r.deleteReason || '';
-                tds[3].textContent = formatDateTime(r.deletedAt);
+                tds[2].textContent = formatDateTime(r.deletedAt);
                 body.appendChild(tr);
             });
         }
@@ -325,12 +332,7 @@
         document.getElementById('applyFilterBtn').addEventListener('click', loadStats);
         document.getElementById('categoryFilter').addEventListener('change', loadStats);
         document.getElementById('resetFilterBtn').addEventListener('click', () => {
-            const now = new Date();
-            const start = new Date(now);
-            if (now.getHours() < 3) start.setDate(start.getDate() - 1);
-            start.setHours(6, 0, 0, 0);
-            document.getElementById('filterFrom').value = toLocalInputValue(start);
-            document.getElementById('filterTo').value = toLocalInputValue(now);
+            fillDefaultDates();
             loadStats();
         });
 

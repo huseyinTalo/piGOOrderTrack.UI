@@ -48,12 +48,6 @@
                                 <tbody id="omItemsBody"></tbody>
                             </table>
                         </div>
-                        <div class="d-flex align-items-center gap-2 mb-2">
-                            <span class="text-muted small" id="omDraftInfo" style="display:none;">
-                                Taslak: <strong id="omDraftTotal">0,00 ₺</strong> (kaydedilmedi)
-                            </span>
-                            <button id="omSaveBtn" class="btn btn-sm btn-primary ms-auto" disabled>Kaydet</button>
-                        </div>
                     </div>
 
                     <div class="col-lg-5">
@@ -65,23 +59,6 @@
                                     <dt class="col-6">Kalan</dt><dd class="col-6 text-end mb-0" id="omRemaining">0,00 ₺</dd>
                                 </dl>
                             </div>
-                        </div>
-
-                        <!-- c) ORDER SUMMARY (READ-ONLY, right column): items grouped by product.
-                             No selection, no cancel, no interaction. Cancelled items are not shown. -->
-                        <h6>Sipariş Özeti <small class="text-muted fw-normal">(salt-okunur)</small></h6>
-                        <div class="table-responsive">
-                            <table class="table table-sm table-borderless align-middle mb-3" id="omSummaryTable">
-                                <thead>
-                                    <tr class="border-bottom">
-                                        <th>Ürün</th>
-                                        <th class="text-end" style="width:60px;">Adet</th>
-                                        <th class="text-end" style="width:100px;">Birim Fiyat</th>
-                                        <th class="text-end" style="width:110px;">Tutar</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="omSummaryBody"></tbody>
-                            </table>
                         </div>
 
                         <!-- d) Payment: method cards + amount (₺ or % for İndirim) + "pay all" -->
@@ -114,6 +91,14 @@
                     </div>
                 </div>
             </div>
+            <div class="modal-footer d-block py-2">
+                <div class="d-flex align-items-center mb-1">
+                    <span class="text-muted small" id="omDraftInfo" style="display:none;">
+                        Taslak: <strong id="omDraftTotal">0,00 ₺</strong> (kaydedilmedi)
+                    </span>
+                </div>
+                <button id="omSaveBtn" class="btn btn-primary w-100 m-0" disabled>Kaydet</button>
+            </div>
         </div>
     </div>
 </div>
@@ -139,7 +124,6 @@ tr.item-row.selected > td { background: #cfe2ff; }
 tr.item-row.paid-struck > td { text-decoration: line-through; color: #6c757d; }
 .badge-draft { font-size: .65rem; }
 .sel-badge { font-size: .65rem; }
-#omSummaryTable tbody td { background: #f8f9fa; }
 .pay-method-card {
     border: 1px solid #dee2e6;
     border-radius: .5rem;
