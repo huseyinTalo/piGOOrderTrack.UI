@@ -493,14 +493,18 @@ public class OrderService : IOrderService
             groups.Add(new ProductPickerGroupDto { GroupName = "★ Favoriler", Products = favorites });
         }
 
+        // Group by CategoryId, NOT by the Category entity: AsNoTracking materializes a
+        // separate Category instance per product, so reference-equality grouping would
+        // yield one group (and one category card) per PRODUCT.
         foreach (var categoryGroup in products
-            .GroupBy(p => p.Category)
-            .OrderBy(g => g.Key.DisplayOrder).ThenBy(g => g.Key.Name))
+            .GroupBy(p => p.CategoryId)
+            .OrderBy(g => g.First().Category.DisplayOrder).ThenBy(g => g.First().Category.Name))
         {
+            var category = categoryGroup.First().Category;
             groups.Add(new ProductPickerGroupDto
             {
-                GroupName = categoryGroup.Key.Name,
-                Color = categoryGroup.Key.Color,
+                GroupName = category.Name,
+                Color = category.Color,
                 Products = categoryGroup.Select(ToPickerItem).ToList()
             });
         }

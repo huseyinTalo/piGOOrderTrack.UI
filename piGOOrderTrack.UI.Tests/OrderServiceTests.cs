@@ -119,6 +119,29 @@ public class OrderServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ProductPicker_returns_one_group_per_category_regardless_of_product_count()
+    {
+        // Regression: AsNoTracking materializes a distinct Category instance per product,
+        // so grouping by the entity (reference equality) produced one group per PRODUCT.
+        var now = _clock.Now;
+        var drinks = new Category { Name = "İçecekler", DisplayOrder = 1, CreatedAt = now, UpdatedAt = now };
+        var desserts = new Category { Name = "Tatlılar", DisplayOrder = 2, CreatedAt = now, UpdatedAt = now };
+        for (var i = 1; i <= 5; i++)
+            _db.Add(new Product { Name = $"İçecek {i}", Price = 10m, Category = drinks, DisplayOrder = i, CreatedAt = now, UpdatedAt = now });
+        for (var i = 1; i <= 2; i++)
+            _db.Add(new Product { Name = $"Tatlı {i}", Price = 20m, Category = desserts, DisplayOrder = i, IsStarred = i == 1, CreatedAt = now, UpdatedAt = now });
+        await _db.SaveChangesAsync();
+
+        var groups = await _service.GetProductPickerAsync();
+
+        // ★ Favoriler (single group) + exactly ONE group per category, in DisplayOrder.
+        Assert.Equal(new[] { "★ Favoriler", "İçecekler", "Tatlılar" }, groups.Select(g => g.GroupName).ToArray());
+        Assert.Equal(5, groups.Single(g => g.GroupName == "İçecekler").Products.Count);
+        Assert.Equal(2, groups.Single(g => g.GroupName == "Tatlılar").Products.Count);
+        Assert.Single(groups.Single(g => g.GroupName == "★ Favoriler").Products);
+    }
+
+    [Fact]
     public async Task CancelItem_requires_reason_of_at_least_five_chars()
     {
         var (table, product, _) = await SeedAsync();
