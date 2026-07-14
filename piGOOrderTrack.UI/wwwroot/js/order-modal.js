@@ -270,7 +270,9 @@ const OrderModal = (function () {
     // Strike-through rule: a row whose REMAINING units hit 0 (fully paid) is
     // struck; when the order is Closed every row is struck. Deleting a payment
     // refunds units server-side, remaining rises above 0 and the strike lifts.
+    // FIXED: Strikethrough is forced on ALL rows in closed mode or when order is already closed
     function isRowStruck(r) {
+        if (mode === 'closed') return true;
         if (order && order.status === 1) return true;
         return !r.isDraft && r.remaining === 0;
     }
@@ -618,7 +620,12 @@ const OrderModal = (function () {
                         removePayments: removePayments,
                         changePaymentMethods: Object.entries(changeMethods)
                             .map(([paymentId, paymentMethodId]) => ({ paymentId: parseInt(paymentId, 10), paymentMethodId })),
-                        addPayments: addPayments.map(a => ({ paymentMethodId: a.methodId, amount: a.amount, allocations: a.allocations || [] }))
+                        // FIXED: Pass allocations mapped out directly from the collection
+                        addPayments: addPayments.map(a => ({
+                            paymentMethodId: a.methodId,
+                            amount: a.amount,
+                            allocations: a.allocations || []
+                        }))
                     });
                     clearSelectionStorage();   // correction saved — the modal closes for good
                     bsModal.hide();
@@ -667,11 +674,14 @@ const OrderModal = (function () {
             if (mode === 'live') {
                 if (!order) { showToast('Önce siparişi kaydedin.', 'warning'); return; }
                 try {
+                    // Get the allocations mapped directly from the user's current selection
+                    const allocations = selectedAllocations();
+
                     order = await postJson('/Orders/AddPayment', {
                         orderId: order.id,
                         paymentMethodId: m.id,
                         amount,
-                        markedOrderItemIds: markedIds
+                        allocations: allocations // Matching the C# public List<PaymentAllocationDto>? Allocations
                     });
                     el('omPaymentAmount').value = '';
                     selUnits = new Map();
@@ -679,7 +689,14 @@ const OrderModal = (function () {
                     if (onChanged) onChanged();
                 } catch (e) { showToast(e.message, 'error'); }
             } else {
-                addPayments.push({ methodId: m.id, amount, methodName: m.name });
+                // FIXED: Populate allocations list for back-office corrections!
+                const allocations = selectedAllocations();
+                addPayments.push({
+                    methodId: m.id,
+                    amount,
+                    methodName: m.name,
+                    allocations: allocations // Added this mapping
+                });
                 el('omPaymentAmount').value = '';
                 selUnits = new Map();
                 refreshTables();

@@ -1,7 +1,13 @@
+using DocumentFormat.OpenXml.Bibliography;
+using DocumentFormat.OpenXml.Spreadsheet;
+using DocumentFormat.OpenXml.Vml;
+using DocumentFormat.OpenXml.Wordprocessing;
 using Microsoft.EntityFrameworkCore;
+using piGOOrderTrack.UI.Controllers;
 using piGOOrderTrack.UI.Data;
 using piGOOrderTrack.UI.Models.Entities;
 using piGOOrderTrack.UI.Models.ViewModels;
+using Table = piGOOrderTrack.UI.Models.Entities.Table;
 
 namespace piGOOrderTrack.UI.Services;
 
@@ -56,12 +62,56 @@ public class FloorPlanService : IFloorPlanService
                 Seats = t.Seats
             })
             .ToListAsync();
+        //TODO: this next commented section caused an error evaluate the solution : System.ArgumentException
 
+        //        HResult = 0x80070057
+
+        //Message = An item with the same key has already been added.Key: 2
+
+        //Source = System.Private.CoreLib
+
+        //StackTrace:
+
+        //        at System.ThrowHelper.ThrowAddingDuplicateWithKeyArgumentException[T](T key)
+
+        //at System.Collections.Generic.Dictionary2.TryInsert(TKey key, TValue value, InsertionBehavior behavior) at System.Collections.Generic.Dictionary2.Add(TKey key, TValue value)
+
+        //at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.< ToDictionaryAsync > d__1023.MoveNext() at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.< ToDictionaryAsync > d__1023.MoveNext()
+
+        //at piGOOrderTrack.UI.Services.FloorPlanService.< GetPlanAsync > d__9.MoveNext() in C: \Users\79153\Desktop\True Path\GITHUB\piGO6\piGOOrderTrack.UI\piGOOrderTrack.UI\Services\FloorPlanService.cs:line 60
+
+        //at piGOOrderTrack.UI.Controllers.FloorPlanController.< Data > d__5.MoveNext() in C: \Users\79153\Desktop\True Path\GITHUB\piGO6\piGOOrderTrack.UI\piGOOrderTrack.UI\Controllers\FloorPlanController.cs:line 34
+
+        //at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.TaskOfIActionResultExecutor.< Execute > d__0.MoveNext()
+
+        //at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<< InvokeActionMethodAsync > g__Awaited | 12_0 > d.MoveNext()
+
+        //at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<< InvokeNextActionFilterAsync > g__Awaited | 10_0 > d.MoveNext() var occupancyMap = await _db.Orders
+
+        //    .AsNoTracking()
+
+        //    .Where(o => o.Status == OrderStatus.Open)
+
+        //    .Select(o => new { o.TableId, o.Id, o.OpenedAt, o.Name })
+
+        //    .ToDictionaryAsync(o => o.TableId, o => new { o.Id, o.OpenedAt, o.Name });
+
+        //error causing session begins
+        //var occupancyMap = await _db.Orders
+        //    .AsNoTracking()
+        //    .Where(o => o.Status == OrderStatus.Open)
+        //    .Select(o => new { o.TableId, o.Id, o.OpenedAt, o.Name })
+        //    .ToDictionaryAsync(o => o.TableId, o => new { o.Id, o.OpenedAt, o.Name });
+        //error causing session ends
+
+        //solution to error beginning
         var occupancyMap = await _db.Orders
-            .AsNoTracking()
-            .Where(o => o.Status == OrderStatus.Open)
-            .Select(o => new { o.TableId, o.Id, o.OpenedAt, o.Name })
-            .ToDictionaryAsync(o => o.TableId, o => new { o.Id, o.OpenedAt, o.Name });
+    .AsNoTracking()
+    .Where(o => o.Status == OrderStatus.Open)
+    .GroupBy(o => o.TableId)
+    .Select(g => g.OrderByDescending(o => o.OpenedAt).First()) // Get newest order per table
+    .ToDictionaryAsync(o => o.TableId, o => new { o.Id, o.OpenedAt, o.Name });
+        //solution to error end
 
         foreach (var t in tables)
         {
