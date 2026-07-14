@@ -86,10 +86,11 @@ function toDateInputValue(date) {
 }
 
 // Floor-plan label font: computed from the table's LOGICAL box so it stays valid
-// under CSS scale(): clamp(10px, min(w,h) * 0.18, 20px); long names drop one step.
+// under CSS scale(): clamp(11px, min(w,h) * 0.20, 24px); long names drop one step.
+// Sized so the two-line label (bold name + timer) fits the 160×110 default box.
 function tableLabelFont(w, h, name) {
-    let size = Math.max(10, Math.min(20, Math.min(w, h) * 0.18));
-    if (name && name.length > 12) size = Math.max(10, size - 3);
+    let size = Math.max(11, Math.min(24, Math.min(w, h) * 0.20));
+    if (name && name.length > 12) size = Math.max(11, size - 4);
     return Math.round(size);
 }
 

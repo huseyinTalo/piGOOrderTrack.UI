@@ -9,10 +9,10 @@ public class FloorPlanService : IFloorPlanService
 {
     private readonly ApplicationDbContext _db;
 
-    private const double DefaultTableWidth = 120;
-    private const double DefaultTableHeight = 80;
-    private const double MinTableWidth = 100;
-    private const double MinTableHeight = 70;
+    private const double DefaultTableWidth = 160;
+    private const double DefaultTableHeight = 110;
+    private const double MinTableWidth = 130;
+    private const double MinTableHeight = 90;
     private const double DefaultRegionWidth = 600;
     private const double DefaultRegionHeight = 400;
 

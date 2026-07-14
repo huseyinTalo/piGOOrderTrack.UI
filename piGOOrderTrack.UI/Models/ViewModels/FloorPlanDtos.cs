@@ -56,8 +56,8 @@ public class CreateTableOnPlanDto
     public int RegionId { get; set; }
     public double PosX { get; set; }
     public double PosY { get; set; }
-    public double Width { get; set; } = 120;
-    public double Height { get; set; } = 80;
+    public double Width { get; set; } = 160;
+    public double Height { get; set; } = 110;
     public TableShape Shape { get; set; } = TableShape.Rectangle;
     public int? Seats { get; set; }
 }

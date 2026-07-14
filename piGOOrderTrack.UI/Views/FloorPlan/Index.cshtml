@@ -387,15 +387,15 @@ function attachInteract(el) {
                     const s = regionScale(t.regionId);
                     const dw = (event.dx ?? 0) / s;
                     const dh = (event.dy ?? 0) / s;
-                    // Minimum table size: 100×70 (also enforced by restrictSize below)
-                    t.width = Math.round(Math.max(100, snap(event.target.offsetWidth + dw)));
-                    t.height = Math.round(Math.max(70, snap(event.target.offsetHeight + dh)));
+                    // Minimum table size: 130×90 (also enforced by restrictSize below)
+                    t.width = Math.round(Math.max(130, snap(event.target.offsetWidth + dw)));
+                    t.height = Math.round(Math.max(90, snap(event.target.offsetHeight + dh)));
                     event.target.style.width = t.width + 'px';
                     event.target.style.height = t.height + 'px';
                     updateSeatDots(event.target, t);
                 }
             },
-            modifiers: [interact.modifiers.restrictSize({ min: { width: 100, height: 70 } })]
+            modifiers: [interact.modifiers.restrictSize({ min: { width: 130, height: 90 } })]
         });
 }
 
@@ -487,7 +487,7 @@ async function addTableToRegion(regionId, card) {
 
     try {
         const t = await postJson('/FloorPlan/CreateTable', {
-            name, regionId, posX: 10, posY: 10, width: 120, height: 80, shape, seats
+            name, regionId, posX: 10, posY: 10, width: 160, height: 110, shape, seats
         });
         tables.push(t);
         renderTable(t);

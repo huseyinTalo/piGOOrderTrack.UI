@@ -538,7 +538,7 @@ namespace piGOOrderTrack.UI.Migrations
                     b.Property<double>("Height")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("float")
-                        .HasDefaultValue(80.0);
+                        .HasDefaultValue(110.0);
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -579,7 +579,7 @@ namespace piGOOrderTrack.UI.Migrations
                     b.Property<double>("Width")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("float")
-                        .HasDefaultValue(120.0);
+                        .HasDefaultValue(160.0);
 
                     b.HasKey("Id");
 
