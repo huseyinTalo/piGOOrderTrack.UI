@@ -95,7 +95,7 @@ public class OrdersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddPayment([FromBody] AddPaymentRequest request)
     {
-        var result = await _orderService.AddPaymentAsync(request.OrderId, request.PaymentMethodId, request.Amount, request.MarkedOrderItemIds);
+        var result = await _orderService.AddPaymentAsync(request.OrderId, request.PaymentMethodId, request.Amount, request.Allocations);
         return ResultToJson(result);
     }
 

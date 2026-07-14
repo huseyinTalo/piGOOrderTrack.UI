@@ -62,7 +62,11 @@ Order    (1) ──────< (N) OrderItem ──> (1) Product
 Order    (1) ──────< (N) Payment   ──> (1) PaymentMethod
 ```
 
-> **Important:** There is **no link** between OrderItem and Payment. Payments are amount-based only. The system never tracks which product was paid by which method, and produces no statistic crossing the two.
+```
+Payment  (1) ──────< (N) PaymentAllocation ──> (1) OrderItem   // optional item-UNIT breakdown of a payment
+```
+
+> Payments are **amount-based** (§5.3); a payment taken "by selecting item units" ADDITIONALLY carries `PaymentAllocation` rows recording how many units of which item it covered, and advances `OrderItem.PaidQuantity`. Statistics still never cross product × payment-method.
 
 ### Entities
 
@@ -165,6 +169,7 @@ OrderId (int, FK -> Order)
 ProductId (int, FK -> Product)
 Quantity (int, >= 1)
 UnitPriceAtSale (decimal(18,2))   // FROZEN copy of Product.Price at the moment the item is added
+PaidQuantity (int, default 0)     // paid units; INVARIANT: 0 <= PaidQuantity <= Quantity; remaining = Quantity - PaidQuantity
 Status (enum OrderItemStatus { Active = 0, Cancelled = 1 })
 CreatedAt (DateTime)              // *** the moment the product was ordered — primary stats timestamp ***
 CancelledAt (DateTime?)
@@ -187,11 +192,19 @@ PaidAt (DateTime)
 IsDeleted (bool, default false)   // SOFT delete — deleted payments are kept for the report (§5.6)
 DeletedAt (DateTime?)
 DeleteReason (string?)            // REQUIRED (min 5 chars) when deleting
-MarkedOrderItemIds (string?)      // CSV of OrderItem ids — VISUAL strike-through marking only (§5.13)
 Order (Order)
 PaymentMethod (PaymentMethod)
 ```
 Global query filter `!IsDeleted` on Payment: deleted payments never count toward PaidAmount or any money statistic; only the deleted-payments report reads them (IgnoreQueryFilters).
+
+**PaymentAllocation**
+```
+Id (int, PK)
+PaymentId (int, FK -> Payment)
+OrderItemId (int, FK -> OrderItem)
+Quantity (int, > 0)               // units of the item covered by this payment
+```
+Written ONLY for "pay by selected units" payments; needed so deleting the payment can REFUND the exact units. Indexed on PaymentId and OrderItemId.
 
 Four timestamps drive the analyses: `OrderItem.CreatedAt`, `Order.OpenedAt`, `Order.ClosedAt`, `Payment.PaidAt`. The **product-ordered time** (`OrderItem.CreatedAt`) is the basis for sales-time statistics (see §6).
 
@@ -207,8 +220,13 @@ A table has at most one order with `Status == Open` at any time. Opening an orde
 ### 5.2 Order total
 `TotalAmount = SUM(LineTotal)` over **non-cancelled** items only. Cancelled items contribute 0 to the total but are retained in the database.
 
-### 5.3 Payments are amount-based (partial allowed)
-Multiple payments per order are allowed (e.g. 50 ₺ Cash + 30 ₺ Card). Each payment records an amount and a method only.
+### 5.3 Payments are amount-based; optional item-unit allocation
+Multiple payments per order are allowed (e.g. 50 ₺ Cash + 30 ₺ Card). Each payment records an amount and a method. Two modes:
+
+- **(a) Pay by selected units:** the operator selects item units; the amount MUST equal the selection sum (`Σ units × UnitPriceAtSale`). The payment writes one `PaymentAllocation` per item and advances each `OrderItem.PaidQuantity`. Validation: selected units ≤ remaining (`Quantity − PaidQuantity`) — otherwise REJECT.
+- **(b) Manual amount:** an amount typed without a selection behaves as before — no allocations, no `PaidQuantity` change.
+
+**Deleting a payment REFUNDS its allocations** (each `OrderItem.PaidQuantity -= allocation.Quantity`, allocations removed, payment soft-deleted — all in ONE transaction). **An item with `PaidQuantity > 0` cannot be cancelled** (delete the covering payment first) — this is the item-unit counterpart of §5.4. On **merge** (§5.10) `PaidQuantity` travels with each item and allocations follow their Payment/OrderItem ids unchanged.
 
 ### 5.4 No-overpayment invariant ⚠️
 **At all times: `PaidAmount ≤ TotalAmount`.** Overpayment is never allowed.
@@ -272,14 +290,8 @@ Each product has a `TrackStock` flag, toggled by a **separate button/toggle** on
 Order entry happens in a **Bootstrap 5 modal** on the live floor plan (§14), not on a separate page. The modal has three parts:
 
 1. **Product picker** — products as cards, **categories as separate nav-tabs**; the **default tab is "★ Favoriler"** (starred products, §5.11). Tapping a card adds to the draft (with quantity).
-2. **Order items (interactive, left column — the ONLY item table; the read-only grouped summary was REMOVED)** — items listed **one row per item (ungrouped)** in an aligned table: **product / quantity / unit price / line total**. **Unit-by-unit amount fill:** each tap on a row adds **ONE unit** of that product to the payment amount box (5 units = 5 taps fills all 5); tapping **once past the row's quantity resets that row's selection to 0** — there is no separate decrement button. **Selection lives in a JS STATE object (never the DOM) and is re-applied after every render, and is mirrored to `sessionStorage` (`orderSelection:{orderId}`)** so it survives payment adds/deletes and modal re-opens; the key is cleared when the order is closed or the correction is saved. **Per-item cancel (§5.6, reason required via the Bootstrap confirm modal) lives here.** **Cancelled items are REMOVED from this table** — they appear only in the cancelled-items report (§6.5).
+2. **Order items (interactive, left column — the ONLY item table)** — one row per item with a persistent **`selected/remaining` counter** (remaining = `Quantity − PaidQuantity`, SERVER data — survives refreshes, reopen, other devices). Each tap adds ONE unit to the selection and prefills the payment amount; one tap past the REMAINING count resets that row's selection to 0 (no decrement button). Taking a payment with a selection consumes it (3/12 → Ödeme Al → 0/9, §5.3 mode a). **A row whose remaining hits 0 is struck through; deleting the covering payment refunds the units and lifts the strike. When the order is Closed every row is struck.** The SELECTION side only lives in JS state mirrored to `sessionStorage` (`orderSelection:{orderId}`, re-applied after each render; cleared on close/correction-save); the REMAINING side always comes from the server. **Per-item cancel (§5.6, reason required) lives here; items with paid units cannot be cancelled.** Cancelled items are REMOVED from this table.
 3. **Payment** — payment methods as **cards** (active methods only, incl. the dashed **"İndirim"** card §5.15 with its ₺/% toggle), a **"Tamamını Öde"** button that fills the amount box with the remaining total, and unit-selections in the ORDER-ITEMS table (part 2) prefill the amount. **Amount prefill is convenience only** — the §5.3 amount-based payment model is unchanged (no item↔payment link). Deleted payments disappear from the payment list (soft delete, §5.6).
-
-**Strike-through rule (VISUAL ONLY — no item↔payment link in the money model):**
-- **Rule A (default):** when the order is **Closed**, ALL items render struck-through.
-- **Rule B (exception):** if a payment was added **after selecting items** (full quantity selected), ONLY those items are struck — the item ids are remembered on that payment (`Payment.MarkedOrderItemIds`).
-- In every other case (Tamamını Öde, manually typed amount) nothing is struck until close.
-- **Deleting a payment un-strikes** the items it had marked.
 
 **Save flow:** Kaydet asks **no confirmation**, sits at the **bottom of the modal as a full-width action button**, and reports the result with a **Bootstrap toast** ("Sipariş kaydedildi") — never a blocking dialog. Products tapped in the picker accumulate in a **client-side draft**; **nothing is written** to the database until **Kaydet (Save)**. On Save (single transaction): if the table has no Open order, create `Order(Open)` + all draft items; if it has one, append the items to it. Stock decrement + `OrderSale` movements happen server-side at Save time, and all §5 invariants are re-validated there. Closing the modal without saving writes nothing. Once an order exists, payments (add/remove), item cancel, name edit and Close run in the same modal via the existing AJAX endpoints and **persist immediately** (they are not drafted).
 
@@ -441,7 +453,7 @@ Primary keys are **always database-generated** (SQL Server IDENTITY; every entit
 - **Product create/edit:** required **category** dropdown; a **separate "Track stock" toggle/button** — when ON, reveal an initial **stock quantity** input; when OFF, stock is hidden entirely.
 - **Product details view:** for stock-tracked products, a **stock tracking** section showing current quantity, a **manual adjust/restock** control, and the **movement history** (date, reason, change, resulting stock). Non-tracked products show no stock section.
 - **Tables view = live floor plan (§14):** the default landing page; **regions as tabs**, color-coded free vs occupied tables with seat dots and a live **occupancy timer (HH:mm)** on occupied tables. **If the open order has a `Name`, it is shown on the table INSTEAD of the table name** (reverts to the table name when the order closes). Tapping a table opens the **order modal** (no separate page).
-- **Order modal (Bootstrap 5, shared component §5.13/§5.14):** product picker as **cards with category nav-tabs, "★ Favoriler" default tab** (§5.11); tapping a card adds to a **client-side draft** — **nothing persists until Kaydet**. A single **Order items** table (aligned columns product/qty/unit price/line total; **tap = +1 unit** into the payment amount, one tap past the quantity resets that row to 0; selection kept in JS state + sessionStorage so it survives re-renders and re-opens; per-item cancel §5.6 with mandatory reason) — the read-only grouped summary was REMOVED. **Cancelled items and deleted payments disappear from these tables.** **Payment methods as cards** (incl. dashed **"İndirim"** with ₺/% toggle, §5.15) + **"Tamamını Öde"**. Strike-through per §5.13's visual rule (close = all struck; select-then-pay = only those struck; deleting the payment un-strikes). For stock-tracked products show available stock and block when insufficient (§5.12). Once the order exists: name edit, per-item cancel, add/delete payments → **Total / Paid / Remaining**, and a **Close** button disabled until `Remaining == 0` (§5.5) — these persist immediately via **AJAX**, no full page reloads. (Transfer/merge per §5.10 remains available via the order endpoints.) The same component drives closed-order corrections (§5.14).
+- **Order modal (Bootstrap 5, shared component §5.13/§5.14):** product picker as **cards with category nav-tabs, "★ Favoriler" default tab** (§5.11); tapping a card adds to a **client-side draft** — **nothing persists until Kaydet**. A single **Order items** table (aligned columns product/qty/unit price/line total; **tap = +1 unit** into the payment amount, one tap past the quantity resets that row to 0; selection kept in JS state + sessionStorage so it survives re-renders and re-opens; per-item cancel §5.6 with mandatory reason) — the read-only grouped summary was REMOVED. **Cancelled items and deleted payments disappear from these tables.** **Payment methods as cards** (incl. dashed **"İndirim"** with ₺/% toggle, §5.15) + **"Tamamını Öde"**. Strike-through per the PaidQuantity rule (§5.3/§5.13): remaining 0 = struck, payment deletion refunds and un-strikes, closed order = all struck. For stock-tracked products show available stock and block when insufficient (§5.12). Once the order exists: name edit, per-item cancel, add/delete payments → **Total / Paid / Remaining**, and a **Close** button disabled until `Remaining == 0` (§5.5) — these persist immediately via **AJAX**, no full page reloads. (Transfer/merge per §5.10 remains available via the order endpoints.) The same component drives closed-order corrections (§5.14).
 - **Product list:** an AJAX **star toggle** per row to mark/unmark Favorites (§5.11).
 - **Closed orders page:** list; clicking a row opens the shared order modal in 7-day correction mode per §5.14.
 - **Statistics page:** card-based summary + product sales report with **category filter + sortable columns** per §6 (no charts).

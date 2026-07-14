@@ -20,6 +20,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -150,6 +151,22 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.HasOne(e => e.PaymentMethod)
                 .WithMany(pm => pm.Payments)
                 .HasForeignKey(e => e.PaymentMethodId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<PaymentAllocation>(entity =>
+        {
+            // Id policy: PK is ALWAYS database-generated (SQL Server IDENTITY); never set manually.
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
+            entity.HasIndex(e => e.PaymentId);
+            entity.HasIndex(e => e.OrderItemId);
+            entity.HasOne(e => e.Payment)
+                .WithMany(pm => pm.Allocations)
+                .HasForeignKey(e => e.PaymentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.OrderItem)
+                .WithMany(i => i.Allocations)
+                .HasForeignKey(e => e.OrderItemId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }

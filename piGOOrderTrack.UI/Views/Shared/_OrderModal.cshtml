@@ -27,10 +27,10 @@
                         </div>
 
                         <!-- b) ORDER ITEMS (interactive): one row per item, aligned columns.
-                             Clicking a row adds ONE UNIT of that product to the payment amount;
-                             clicking past the row's quantity resets its selection to 0.
-                             Cancelled items are REMOVED from this table. Per-item cancel (§5.6,
-                             reason required) lives here. Strike-through is VISUAL ONLY (§5.3). -->
+                             Persistent selected/remaining counter (remaining = Quantity - PaidQuantity,
+                             server data). Clicking adds ONE unit; past the remaining count resets to 0.
+                             Remaining 0 = struck-through; payment deletion refunds and un-strikes.
+                             Cancelled items are REMOVED; per-item cancel (§5.6, reason) lives here. -->
                         <h6 class="d-flex align-items-center">Sipariş Kalemleri
                             <small class="text-muted ms-2 fw-normal">satıra her dokunuş 1 adet ekler</small>
                         </h6>

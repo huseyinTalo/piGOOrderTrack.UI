@@ -10,7 +10,7 @@ public interface IOrderService
     Task<OrderServiceResult> SetOrderNameAsync(int orderId, string? name);
     Task<OrderServiceResult> AddItemAsync(int orderId, int productId, int quantity);
     Task<OrderServiceResult> CancelItemAsync(int orderItemId, string? reason);
-    Task<OrderServiceResult> AddPaymentAsync(int orderId, int paymentMethodId, decimal amount, List<int>? markedOrderItemIds = null);
+    Task<OrderServiceResult> AddPaymentAsync(int orderId, int paymentMethodId, decimal amount, List<PaymentAllocationDto>? allocations = null);
     Task<OrderServiceResult> RemovePaymentAsync(int paymentId, string? reason);
     Task<OrderServiceResult> TransferOrderAsync(int orderId, int targetTableId);
     Task<OrderServiceResult> CloseOrderAsync(int orderId);

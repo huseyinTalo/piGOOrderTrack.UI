@@ -135,3 +135,165 @@ public class OrderServiceTests : IDisposable
         Assert.True(ok.Success, ok.Error);
     }
 }
+
+public class PaymentAllocationTests : IDisposable
+{
+    private readonly SqliteConnection _connection;
+    private readonly ApplicationDbContext _db;
+    private readonly FakeClock _clock = new();
+    private readonly OrderService _service;
+
+    public PaymentAllocationTests()
+    {
+        _connection = new SqliteConnection("DataSource=:memory:");
+        _connection.Open();
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(_connection).Options;
+        _db = new ApplicationDbContext(options);
+        _db.Database.EnsureCreated();
+        _service = new OrderService(_db, _clock);
+    }
+
+    public void Dispose() { _db.Dispose(); _connection.Dispose(); }
+
+    private async Task<(Table Table, Table Table2, Product Tea, PaymentMethod Cash)> SeedAsync()
+    {
+        var now = _clock.Now;
+        var region = new Region { Name = "Salon", CreatedAt = now, UpdatedAt = now };
+        var table = new Table { Name = "M1", Region = region, CreatedAt = now, UpdatedAt = now };
+        var table2 = new Table { Name = "M2", Region = region, CreatedAt = now, UpdatedAt = now };
+        var category = new Category { Name = "İçecek", CreatedAt = now, UpdatedAt = now };
+        var tea = new Product { Name = "Çay", Price = 10m, Category = category, CreatedAt = now, UpdatedAt = now };
+        var cash = new PaymentMethod { Name = "Nakit", CreatedAt = now, UpdatedAt = now };
+        _db.AddRange(region, table, table2, category, tea, cash);
+        await _db.SaveChangesAsync();
+        return (table, table2, tea, cash);
+    }
+
+    private async Task<(int OrderId, int ItemId)> OpenTeaOrderAsync(int tableId, int productId, int qty)
+    {
+        var draft = await _service.SaveDraftAsync(tableId, null, new List<DraftItemDto>
+        {
+            new() { ProductId = productId, Quantity = qty }
+        });
+        Assert.True(draft.Success, draft.Error);
+        return (draft.Order!.Id, draft.Order.Items.Single().Id);
+    }
+
+    [Fact]
+    public async Task Scenario_12_tea_pay_3_then_9_then_delete_refunds()
+    {
+        var (table, _, tea, cash) = await SeedAsync();
+        var (orderId, itemId) = await OpenTeaOrderAsync(table.Id, tea.Id, 12);   // 0/12, total 120
+
+        // 3 seç → Ödeme Al → 0/9
+        var pay1 = await _service.AddPaymentAsync(orderId, cash.Id, 30m,
+            new List<PaymentAllocationDto> { new() { OrderItemId = itemId, Quantity = 3 } });
+        Assert.True(pay1.Success, pay1.Error);
+        Assert.Equal(3, pay1.Order!.Items.Single().PaidQuantity);
+        Assert.Equal(1, await _db.PaymentAllocations.CountAsync());
+
+        // 9 seç → Ödeme Al → 0/0 (kalem tamamen ödendi)
+        var pay2 = await _service.AddPaymentAsync(orderId, cash.Id, 90m,
+            new List<PaymentAllocationDto> { new() { OrderItemId = itemId, Quantity = 9 } });
+        Assert.True(pay2.Success, pay2.Error);
+        Assert.Equal(12, pay2.Order!.Items.Single().PaidQuantity);
+
+        // Son ödemeyi sil → iade → 0/9
+        var payment2Id = pay2.Order.Payments.OrderBy(p => p.Id).Last().Id;
+        var removed = await _service.RemovePaymentAsync(payment2Id, null);
+        Assert.True(removed.Success, removed.Error);
+        Assert.Equal(3, removed.Order!.Items.Single().PaidQuantity);
+        Assert.Equal(1, await _db.PaymentAllocations.CountAsync());   // pay2's allocation is gone
+    }
+
+    [Fact]
+    public async Task Selection_cannot_exceed_remaining_units()
+    {
+        var (table, _, tea, cash) = await SeedAsync();
+        var (orderId, itemId) = await OpenTeaOrderAsync(table.Id, tea.Id, 5);
+
+        var ok = await _service.AddPaymentAsync(orderId, cash.Id, 30m,
+            new List<PaymentAllocationDto> { new() { OrderItemId = itemId, Quantity = 3 } });
+        Assert.True(ok.Success, ok.Error);
+
+        var over = await _service.AddPaymentAsync(orderId, cash.Id, 30m,
+            new List<PaymentAllocationDto> { new() { OrderItemId = itemId, Quantity = 3 } });
+        Assert.False(over.Success);   // remaining is 2
+    }
+
+    [Fact]
+    public async Task Allocation_amount_must_match_selection_sum()
+    {
+        var (table, _, tea, cash) = await SeedAsync();
+        var (orderId, itemId) = await OpenTeaOrderAsync(table.Id, tea.Id, 5);
+
+        var mismatch = await _service.AddPaymentAsync(orderId, cash.Id, 25m,
+            new List<PaymentAllocationDto> { new() { OrderItemId = itemId, Quantity = 3 } });   // sum is 30
+        Assert.False(mismatch.Success);
+    }
+
+    [Fact]
+    public async Task Manual_amount_payment_touches_no_counters()
+    {
+        var (table, _, tea, cash) = await SeedAsync();
+        var (orderId, _) = await OpenTeaOrderAsync(table.Id, tea.Id, 5);
+
+        var pay = await _service.AddPaymentAsync(orderId, cash.Id, 20m);   // mode (b)
+        Assert.True(pay.Success, pay.Error);
+        Assert.Equal(0, pay.Order!.Items.Single().PaidQuantity);
+        Assert.Equal(0, await _db.PaymentAllocations.CountAsync());
+    }
+
+    [Fact]
+    public async Task Item_with_paid_units_cannot_be_cancelled()
+    {
+        var (table, _, tea, cash) = await SeedAsync();
+        var (orderId, itemId) = await OpenTeaOrderAsync(table.Id, tea.Id, 5);
+
+        await _service.AddPaymentAsync(orderId, cash.Id, 10m,
+            new List<PaymentAllocationDto> { new() { OrderItemId = itemId, Quantity = 1 } });
+
+        var cancel = await _service.CancelItemAsync(itemId, "müşteri vazgeçti");
+        Assert.False(cancel.Success);
+
+        // Ödeme silinince iade edilir ve iptal mümkün olur
+        var order = await _service.GetOrderAsync(orderId);
+        var removed = await _service.RemovePaymentAsync(order!.Payments.Single().Id, null);
+        Assert.True(removed.Success, removed.Error);
+
+        var cancel2 = await _service.CancelItemAsync(itemId, "müşteri vazgeçti");
+        Assert.True(cancel2.Success, cancel2.Error);
+    }
+
+    [Fact]
+    public async Task No_overpayment_rule_still_holds_with_allocations()
+    {
+        var (table, _, tea, cash) = await SeedAsync();
+        var (orderId, itemId) = await OpenTeaOrderAsync(table.Id, tea.Id, 2);   // total 20
+
+        await _service.AddPaymentAsync(orderId, cash.Id, 15m);                  // manual partial
+        var over = await _service.AddPaymentAsync(orderId, cash.Id, 20m,
+            new List<PaymentAllocationDto> { new() { OrderItemId = itemId, Quantity = 2 } });
+        Assert.False(over.Success);   // 15 + 20 > 20 → §5.4
+    }
+
+    [Fact]
+    public async Task Merge_carries_paid_quantity_and_allocations()
+    {
+        var (table, table2, tea, cash) = await SeedAsync();
+        var (orderId, itemId) = await OpenTeaOrderAsync(table.Id, tea.Id, 4);   // source
+        var (targetOrderId, _) = await OpenTeaOrderAsync(table2.Id, tea.Id, 1); // target occupied
+
+        await _service.AddPaymentAsync(orderId, cash.Id, 20m,
+            new List<PaymentAllocationDto> { new() { OrderItemId = itemId, Quantity = 2 } });
+
+        var merged = await _service.TransferOrderAsync(orderId, table2.Id);
+        Assert.True(merged.Success, merged.Error);
+        Assert.Equal(targetOrderId, merged.Order!.Id);
+
+        var movedItem = merged.Order.Items.Single(i => i.Id == itemId);
+        Assert.Equal(2, movedItem.PaidQuantity);
+        var alloc = await _db.PaymentAllocations.SingleAsync();
+        Assert.Equal(itemId, alloc.OrderItemId);
+    }
+}

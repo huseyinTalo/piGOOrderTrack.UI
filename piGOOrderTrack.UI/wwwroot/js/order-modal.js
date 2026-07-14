@@ -6,12 +6,12 @@
  *   - 'closed': 7-day back-office correction of a Closed order — everything drafted, applied
  *               atomically on Kaydet; the order stays Closed, Paid == Total re-validated.
  *
- * Cancel (§5.6) and payment deletion REQUIRE a reason (min 5 chars, validated server-side too).
- * Strike-through is VISUAL ONLY (§5.3 amount-based payment model unchanged):
- *   Rule A: when the order is Closed, ALL items are struck.
- *   Rule B: a payment added after selecting items strikes ONLY those items
- *           (stored as Payment.MarkedOrderItemIds). Deleting that payment un-strikes them
- *           (deleted payments no longer arrive in the DTO, so markings vanish automatically).
+ * Item cancellation REQUIRES a reason (min 5 chars); payment deletion asks none.
+ * ITEM-UNIT PAYMENT TRACKING: each row shows a persistent `selected/remaining`
+ * counter (remaining = Quantity - PaidQuantity, SERVER-side data). Taking a payment
+ * with selected units writes PaymentAllocations and advances PaidQuantity; deleting
+ * that payment refunds the units. A row with remaining == 0 is struck through
+ * (and every row is struck when the order is Closed).
  * Discount ("İndirim", IsSystem method): added like a payment (₺ or % input), counts toward
  * PaidAmount (§5.4 applies) but is reported separately in statistics; no reason required.
  */
@@ -242,6 +242,8 @@ const OrderModal = (function () {
                 itemId: i.id,
                 name: i.productName,
                 quantity: i.quantity,
+                paidQuantity: i.paidQuantity || 0,
+                remaining: Math.max(0, i.quantity - (i.paidQuantity || 0)),
                 unitPrice: i.unitPriceAtSale,
                 amount: i.lineTotal,
                 draftCancelled: !!dc,
@@ -254,6 +256,8 @@ const OrderModal = (function () {
                 draftIndex: idx,
                 name: d.name,
                 quantity: d.quantity,
+                paidQuantity: 0,
+                remaining: d.quantity,
                 unitPrice: d.price,
                 amount: d.price * d.quantity,
                 draftCancelled: false,
@@ -263,23 +267,18 @@ const OrderModal = (function () {
         return rows;
     }
 
-    // Items visually struck: all items when the order is Closed (Rule A),
-    // otherwise the items marked by existing (non-deleted) payments (Rule B).
-    function struckItemIds() {
-        if (!order) return new Set();
-        if (order.status === 1) {
-            return new Set(order.items.map(i => i.id));   // Rule A
-        }
-        const ids = new Set();
-        order.payments.forEach(p => (p.markedOrderItemIds || []).forEach(id => ids.add(id)));
-        return ids;
+    // Strike-through rule: a row whose REMAINING units hit 0 (fully paid) is
+    // struck; when the order is Closed every row is struck. Deleting a payment
+    // refunds units server-side, remaining rises above 0 and the strike lifts.
+    function isRowStruck(r) {
+        if (order && order.status === 1) return true;
+        return !r.isDraft && r.remaining === 0;
     }
 
     function renderItems() {
         const body = el('omItemsBody');
         body.innerHTML = '';
         const rows = itemRows();
-        const struck = struckItemIds();
 
         if (!rows.length) {
             body.innerHTML = '<tr><td colspan="5" class="text-muted small text-center">Henüz ürün yok.</td></tr>';
@@ -287,17 +286,19 @@ const OrderModal = (function () {
         }
 
         rows.forEach(r => {
-            const selCount = selUnits.get(r.key) || 0;
+            const selCount = Math.min(selUnits.get(r.key) || 0, r.remaining);
             const tr = document.createElement('tr');
             tr.className = 'item-row' +
                 (selCount > 0 ? ' selected' : '') +
-                (!r.isDraft && !r.draftCancelled && struck.has(r.itemId) ? ' paid-struck' : '') +
+                (isRowStruck(r) && !r.draftCancelled ? ' paid-struck' : '') +
                 (r.draftCancelled ? ' paid-struck' : '');
 
+            // Persistent counter: selected/REMAINING (remaining comes from the server —
+            // PaidQuantity — so it survives refreshes and other devices).
             const badges =
                 (r.isDraft ? ' <span class="badge bg-info badge-draft">taslak</span>' : '') +
                 (r.draftCancelled ? ' <span class="badge bg-warning text-dark badge-draft">iptal (taslak)</span>' : '') +
-                (selCount > 0 ? ` <span class="badge bg-primary sel-badge">${selCount}/${r.quantity}</span>` : '');
+                ` <span class="badge ${selCount > 0 ? 'bg-primary' : 'bg-secondary'} sel-badge">${selCount}/${r.remaining}</span>`;
 
             tr.innerHTML = `
                 <td>${esc(r.name)}${badges}</td>
@@ -362,12 +363,12 @@ const OrderModal = (function () {
             }
 
             // Unit-by-unit amount fill: each click adds ONE unit; one click past
-            // the row's quantity resets the row's selection to 0. No minus button.
-            if (!r.draftCancelled) {
+            // the row's REMAINING count resets the row's selection to 0.
+            if (!r.draftCancelled && r.remaining > 0) {
                 tr.addEventListener('click', () => {
                     const cur = selUnits.get(r.key) || 0;
                     const next = cur + 1;
-                    if (next > r.quantity) selUnits.delete(r.key);
+                    if (next > r.remaining) selUnits.delete(r.key);
                     else selUnits.set(r.key, next);
                     saveSelection();
                     renderItems();
@@ -383,9 +384,21 @@ const OrderModal = (function () {
         let sum = 0;
         itemRows().forEach(r => {
             const c = selUnits.get(r.key) || 0;
-            if (c > 0 && !r.draftCancelled) sum += Math.min(c, r.quantity) * r.unitPrice;
+            if (c > 0 && !r.draftCancelled) sum += Math.min(c, r.remaining) * r.unitPrice;
         });
         return sum;
+    }
+
+    // Allocations for a payment: selected units of PERSISTED items (capped at remaining).
+    function selectedAllocations() {
+        const allocs = [];
+        itemRows().forEach(r => {
+            const c = Math.min(selUnits.get(r.key) || 0, r.remaining);
+            if (c > 0 && !r.isDraft && !r.draftCancelled) {
+                allocs.push({ orderItemId: r.itemId, quantity: c });
+            }
+        });
+        return allocs;
     }
 
     function fillAmountFromSelection() {
@@ -605,7 +618,7 @@ const OrderModal = (function () {
                         removePayments: removePayments,
                         changePaymentMethods: Object.entries(changeMethods)
                             .map(([paymentId, paymentMethodId]) => ({ paymentId: parseInt(paymentId, 10), paymentMethodId })),
-                        addPayments: addPayments.map(a => ({ paymentMethodId: a.methodId, amount: a.amount }))
+                        addPayments: addPayments.map(a => ({ paymentMethodId: a.methodId, amount: a.amount, allocations: a.allocations || [] }))
                     });
                     clearSelectionStorage();   // correction saved — the modal closes for good
                     bsModal.hide();

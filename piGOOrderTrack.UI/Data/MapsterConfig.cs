@@ -23,5 +23,6 @@ public static class MapsterConfig
         TypeAdapterConfig<CreateRegionDto, Region>.NewConfig().Ignore(dest => dest.Id);
         TypeAdapterConfig<DraftItemDto, OrderItem>.NewConfig().Ignore(dest => dest.Id);
         TypeAdapterConfig<AddPaymentDraftDto, Payment>.NewConfig().Ignore(dest => dest.Id);
+        TypeAdapterConfig<PaymentAllocationDto, PaymentAllocation>.NewConfig().Ignore(dest => dest.Id);
     }
 }

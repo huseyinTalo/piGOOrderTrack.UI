@@ -26,6 +26,7 @@ public class OrderItemDto
     public int Quantity { get; set; }
     public decimal UnitPriceAtSale { get; set; }
     public decimal LineTotal { get; set; }
+    public int PaidQuantity { get; set; }        // persisted unit-payment counter; remaining = Quantity - PaidQuantity
     public OrderItemStatus Status { get; set; }
     public DateTime CreatedAt { get; set; }
 }
@@ -38,7 +39,6 @@ public class PaymentDto
     public decimal Amount { get; set; }
     public DateTime PaidAt { get; set; }
     public bool IsDiscount { get; set; }                 // PaymentMethod.IsSystem ("İndirim")
-    public List<int> MarkedOrderItemIds { get; set; } = new();   // visual strike-through marking only
 }
 
 public class ProductPickerGroupDto

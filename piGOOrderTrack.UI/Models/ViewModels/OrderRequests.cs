@@ -30,7 +30,16 @@ public class AddPaymentRequest
     public int OrderId { get; set; }
     public int PaymentMethodId { get; set; }
     public decimal Amount { get; set; }
-    public List<int>? MarkedOrderItemIds { get; set; }   // VISUAL strike-through marking only
+    // Mode (a): payment taken by SELECTING item units — amount must equal the
+    // allocation sum; PaidQuantity is incremented per item. Empty/null = mode (b),
+    // plain manual amount (no allocations, no PaidQuantity change).
+    public List<PaymentAllocationDto>? Allocations { get; set; }
+}
+
+public class PaymentAllocationDto
+{
+    public int OrderItemId { get; set; }
+    public int Quantity { get; set; }
 }
 
 public class RemovePaymentRequest
@@ -95,4 +104,5 @@ public class AddPaymentDraftDto
 {
     public int PaymentMethodId { get; set; }
     public decimal Amount { get; set; }
+    public List<PaymentAllocationDto>? Allocations { get; set; }
 }
