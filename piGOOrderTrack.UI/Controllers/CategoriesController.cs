@@ -68,6 +68,19 @@ public class CategoriesController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reorder([FromBody] List<int> orderedIds)
+    {
+        if (orderedIds is null || orderedIds.Count == 0)
+        {
+            return BadRequest(new { error = "Sıralanacak kayıt yok." });
+        }
+
+        await _categoryService.ReorderAsync(orderedIds);
+        return Ok(new { success = true });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(int id)
     {
         await _categoryService.SoftDeleteAsync(id);

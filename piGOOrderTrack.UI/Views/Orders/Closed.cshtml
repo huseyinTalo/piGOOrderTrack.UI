@@ -48,13 +48,13 @@
 @section Scripts {
 <script src="~/js/order-modal.js" asp-append-version="true"></script>
 <script>
-// Hour-only pickers (24h, no minutes), pre-filled on load: last 7 days → now.
-const now = new Date();
-const weekAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
-document.getElementById('filterFromDate').value = toDateInputValue(weekAgo);
-fillHourSelect(document.getElementById('filterFromHour'), weekAgo.getHours());
-document.getElementById('filterToDate').value = toDateInputValue(now);
-fillHourSelect(document.getElementById('filterToHour'), now.getHours());
+// Hour-only pickers (24h, no minutes), pre-filled on load with the FULL current
+// month (1st 00 → last day 23; the end hour is inclusive server-side).
+const { first, last } = monthRange(new Date());
+document.getElementById('filterFromDate').value = toDateInputValue(first);
+fillHourSelect(document.getElementById('filterFromHour'), 0);
+document.getElementById('filterToDate').value = toDateInputValue(last);
+fillHourSelect(document.getElementById('filterToHour'), 23);
 
 async function loadClosed() {
     const from = hourRangeValue('filterFromDate', 'filterFromHour');

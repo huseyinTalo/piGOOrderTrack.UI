@@ -20,6 +20,8 @@ builder.Services.Configure<Microsoft.AspNetCore.Builder.RequestLocalizationOptio
     options.DefaultRequestCulture = new Microsoft.AspNetCore.Localization.RequestCulture(defaultCulture);
     options.SupportedCultures = new[] { defaultCulture };
     options.SupportedUICultures = new[] { defaultCulture };
+    // Culture is PINNED to tr-TR: never negotiate from the browser's Accept-Language.
+    options.RequestCultureProviders.Clear();
 });
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>

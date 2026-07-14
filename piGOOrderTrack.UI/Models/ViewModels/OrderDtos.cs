@@ -44,6 +44,7 @@ public class PaymentDto
 public class ProductPickerGroupDto
 {
     public string GroupName { get; set; } = string.Empty;
+    public string? Color { get; set; }           // category color (null for ★ Favoriler)
     public List<ProductPickerItemDto> Products { get; set; } = new();
 }
 
@@ -54,6 +55,7 @@ public class ProductPickerItemDto
     public decimal Price { get; set; }
     public bool TrackStock { get; set; }
     public int StockQuantity { get; set; }
+    public string? Color { get; set; }           // product color (falls back to category color client-side)
 }
 
 public class ClosedOrderListItemDto

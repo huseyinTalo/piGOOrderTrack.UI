@@ -94,6 +94,89 @@ function tableLabelFont(w, h, name) {
     return Math.round(size);
 }
 
+// ─── Color helpers ───────────────────────────────────────────────────────────
+
+// Readable text color for a hex background: light bg → dark text, dark bg → light text.
+function contrastText(hex) {
+    if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return '';
+    const r = parseInt(hex.substr(1, 2), 16);
+    const g = parseInt(hex.substr(3, 2), 16);
+    const b = parseInt(hex.substr(5, 2), 16);
+    // Relative luminance (WCAG-ish, gamma-simplified)
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    return lum > 150 ? '#212529' : '#ffffff';
+}
+
+// Paint an element with a background color and auto-contrast text; no-op when color empty.
+function paintCard(el, color) {
+    if (!color) return;
+    el.style.background = color;
+    el.style.borderColor = color;
+    el.style.color = contrastText(color);
+}
+
+// ─── Month-range defaults (date pickers default to the FULL current month) ──
+
+function monthRange(now) {
+    now = now || new Date();
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);   // day 0 of next month = last day
+    return { first, last };
+}
+
+// ─── Drag & drop row sorting (hand-written, no library; mouse + touch) ──────
+// makeSortable(tbody, { canSort: () => bool, onChange: () => void })
+// Rows must carry data-id. Uses Pointer Events so it works on touch devices.
+function makeSortable(tbody, options) {
+    options = options || {};
+    let draggingRow = null;
+
+    tbody.addEventListener('pointerdown', e => {
+        const handle = e.target.closest('.drag-handle');
+        if (!handle) return;
+        if (options.canSort && !options.canSort()) {
+            if (options.onBlocked) options.onBlocked();
+            return;
+        }
+        const row = handle.closest('tr');
+        if (!row || row.parentElement !== tbody) return;
+
+        e.preventDefault();
+        draggingRow = row;
+        row.classList.add('dragging-row');
+        try { handle.setPointerCapture(e.pointerId); } catch { }
+
+        const onMove = ev => {
+            if (!draggingRow) return;
+            ev.preventDefault();
+            // Find the row whose vertical middle the pointer is over
+            const rows = [...tbody.querySelectorAll('tr')].filter(r => r !== draggingRow);
+            for (const other of rows) {
+                const rect = other.getBoundingClientRect();
+                if (ev.clientY > rect.top && ev.clientY < rect.bottom) {
+                    const mid = rect.top + rect.height / 2;
+                    if (ev.clientY < mid) tbody.insertBefore(draggingRow, other);
+                    else tbody.insertBefore(draggingRow, other.nextSibling);
+                    break;
+                }
+            }
+        };
+        const onUp = () => {
+            if (draggingRow) {
+                draggingRow.classList.remove('dragging-row');
+                draggingRow = null;
+                if (options.onChange) options.onChange();
+            }
+            handle.removeEventListener('pointermove', onMove);
+            handle.removeEventListener('pointerup', onUp);
+            handle.removeEventListener('pointercancel', onUp);
+        };
+        handle.addEventListener('pointermove', onMove);
+        handle.addEventListener('pointerup', onUp);
+        handle.addEventListener('pointercancel', onUp);
+    });
+}
+
 function formatMoney(value) {
     return Number(value).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
 }

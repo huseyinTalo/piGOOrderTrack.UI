@@ -26,10 +26,16 @@
             </div>
             <div class="col-auto">
                 <button id="applyFilterBtn" class="btn btn-sm btn-primary">Uygula</button>
-                <button id="resetFilterBtn" class="btn btn-sm btn-outline-secondary">Bugünün İş Günü</button>
+            </div>
+            <div class="col-auto">
+                <div class="btn-group btn-group-sm">
+                    <button id="btnToday" class="btn btn-outline-secondary">Bu Gün</button>
+                    <button id="btnWeek" class="btn btn-outline-secondary">Bu Hafta</button>
+                    <button id="btnMonth" class="btn btn-outline-secondary">Bu Ay</button>
+                </div>
             </div>
         </div>
-        <small class="text-muted">Varsayılan iş günü penceresi: 06:00 → ertesi gün 03:00 (00:00–03:00 arası önceki güne aittir).</small>
+        <small class="text-muted">Gün takvim günüdür (00:00–23:59); bitiş saati aralığa dahildir. Varsayılan aralık: içinde bulunulan ayın tamamı.</small>
     </div>
 </div>
 
@@ -141,17 +147,38 @@
         let sortDesc = true;
         let currentSummary = null;
 
-        // Hour-only pickers (24h, no minutes), pre-filled on load:
-        // current business day 06:00 → now (00:00–03:00 belongs to the previous business day).
-        function fillDefaultDates() {
-            const now = new Date();
-            const start = new Date(now);
-            if (now.getHours() < 3) start.setDate(start.getDate() - 1);
-            document.getElementById('filterFromDate').value = toDateInputValue(start);
-            fillHourSelect(document.getElementById('filterFromHour'), 6);
-            document.getElementById('filterToDate').value = toDateInputValue(now);
-            fillHourSelect(document.getElementById('filterToHour'), now.getHours());
+        // Hour-only pickers (24h, no minutes). The end hour is INCLUSIVE (server widens
+        // by one hour), so a FULL day is 00 → 23.
+        function setRange(fromDate, toDate) {
+            document.getElementById('filterFromDate').value = toDateInputValue(fromDate);
+            fillHourSelect(document.getElementById('filterFromHour'), 0);
+            document.getElementById('filterToDate').value = toDateInputValue(toDate);
+            fillHourSelect(document.getElementById('filterToHour'), 23);
         }
+
+        // Bu Gün: today's FULL calendar day (00:00–23:59) — not "so far".
+        function setToday() {
+            const now = new Date();
+            setRange(now, now);
+        }
+
+        // Bu Hafta: Monday → Sunday, the FULL 7 days of the current week.
+        function setWeek() {
+            const now = new Date();
+            const dow = (now.getDay() + 6) % 7;   // 0 = Monday
+            const mon = new Date(now); mon.setDate(now.getDate() - dow);
+            const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+            setRange(mon, sun);
+        }
+
+        // Bu Ay: 1st → LAST day of the current month (28/29/30/31), the full month.
+        function setMonth() {
+            const { first, last } = monthRange(new Date());
+            setRange(first, last);
+        }
+
+        // Default on load: the FULL current month (even mid-month), inputs never empty.
+        function fillDefaultDates() { setMonth(); }
         fillDefaultDates();
 
         function currentFilterQuery(withCategory) {
@@ -331,10 +358,9 @@
 
         document.getElementById('applyFilterBtn').addEventListener('click', loadStats);
         document.getElementById('categoryFilter').addEventListener('change', loadStats);
-        document.getElementById('resetFilterBtn').addEventListener('click', () => {
-            fillDefaultDates();
-            loadStats();
-        });
+        document.getElementById('btnToday').addEventListener('click', () => { setToday(); loadStats(); });
+        document.getElementById('btnWeek').addEventListener('click', () => { setWeek(); loadStats(); });
+        document.getElementById('btnMonth').addEventListener('click', () => { setMonth(); loadStats(); });
 
         loadCategories();
         loadStats();

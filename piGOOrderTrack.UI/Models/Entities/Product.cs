@@ -8,6 +8,8 @@ public class Product
     public int CategoryId { get; set; }
     public bool TrackStock { get; set; }
     public bool IsStarred { get; set; }
+    public int DisplayOrder { get; set; }        // manual sort order (drag & drop); drives picker card order
+    public string? Color { get; set; }           // hex; paints the product card
     public int StockQuantity { get; set; }
     public bool IsDeleted { get; set; }
     public DateTime CreatedAt { get; set; }

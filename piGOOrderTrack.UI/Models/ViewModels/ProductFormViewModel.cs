@@ -27,5 +27,9 @@ public class ProductFormViewModel
     [Display(Name = "Başlangıç Stoğu")]
     public int? InitialStockQuantity { get; set; }
 
+    [Display(Name = "Renk")]
+    [RegularExpression("^#([0-9a-fA-F]{6})$", ErrorMessage = "Renk #RRGGBB biçiminde olmalıdır.")]
+    public string? Color { get; set; }
+
     public List<CategoryOptionViewModel> CategoryOptions { get; set; } = new();
 }

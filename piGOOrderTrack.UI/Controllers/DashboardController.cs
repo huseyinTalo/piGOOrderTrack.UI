@@ -18,7 +18,7 @@ public class DashboardController : Controller
 
     public IActionResult Index() => View();
 
-    /// <summary>Card summary. from/to are LOCAL date-times ("yyyy-MM-ddTHH:mm"); default = current business day (06:00 → 03:00).</summary>
+    /// <summary>Card summary. from/to are LOCAL date-times ("yyyy-MM-ddTHH:mm", end hour inclusive); default = today (calendar day).</summary>
     [HttpGet]
     public async Task<IActionResult> Summary(DateTime? from, DateTime? to)
     {
@@ -56,12 +56,14 @@ public class DashboardController : Controller
         return Json(await _statisticsService.GetCategoryOptionsAsync());
     }
 
-    // Local-time policy: filter inputs and stored timestamps share the same (local) base,
-    // so no conversion happens — missing bounds fall back to the current business day.
+    // Local-time policy: filter inputs and stored timestamps share the same (local) base.
+    // The picker sends an INCLUSIVE end hour (e.g. 23:00 means "through 23:59"), so the
+    // half-open query window ends one hour later. Missing bounds fall back to today
+    // (business day == calendar day).
     private (DateTime From, DateTime To) ResolveWindow(DateTime? from, DateTime? to)
     {
         var current = BusinessDay.CurrentWindow(_clock.Now);
-        return (from ?? current.From, to ?? current.To);
+        return (from ?? current.From, to?.AddHours(1) ?? current.To);
     }
 
     [HttpPost]

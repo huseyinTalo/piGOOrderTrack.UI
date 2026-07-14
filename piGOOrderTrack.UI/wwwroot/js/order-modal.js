@@ -180,20 +180,20 @@ const OrderModal = (function () {
         panes.appendChild(cardsWrap);
 
         groups.forEach(g => {
-            const li = document.createElement('li');
-            li.className = 'nav-item';
-            const a = document.createElement('a');
-            a.href = '#';
-            a.className = 'nav-link';
-            a.dataset.group = g.groupName;
-            a.textContent = g.groupName;
-            a.addEventListener('click', e => {
-                e.preventDefault();
+            // Category CARD (same size as product cards), painted with the category color.
+            const cat = document.createElement('div');
+            cat.className = 'cat-card';
+            cat.dataset.group = g.groupName;
+            cat.innerHTML = '<div class="c-name"></div>';
+            const nameEl = cat.querySelector('.c-name');
+            nameEl.textContent = g.groupName;
+            nameEl.title = g.groupName;   // full name on hover when ellipsed
+            paintCard(cat, g.color);
+            cat.addEventListener('click', () => {
                 activeGroupKey = g.groupName;
                 applyPickerFilter();
             });
-            li.appendChild(a);
-            tabs.appendChild(li);
+            tabs.appendChild(cat);
 
             g.products.forEach(p => {
                 const card = document.createElement('div');
@@ -202,8 +202,11 @@ const OrderModal = (function () {
                 card.dataset.starred = isFavGroup(g.groupName) ? 'true' : 'false';
                 card.innerHTML = `<div class="p-name"></div><div class="p-price"></div>` +
                     (p.trackStock ? `<div class="p-stock">Stok: ${p.stockQuantity}</div>` : '');
-                card.querySelector('.p-name').textContent = p.name;
+                const pName = card.querySelector('.p-name');
+                pName.textContent = p.name;
+                pName.title = p.name;
                 card.querySelector('.p-price').textContent = formatMoney(p.price);
+                paintCard(card, p.color);
                 card.addEventListener('click', () => addToDraft(p));
                 cardsWrap.appendChild(card);
             });
@@ -213,7 +216,7 @@ const OrderModal = (function () {
     }
 
     function applyPickerFilter() {
-        el('omCatTabs').querySelectorAll('.nav-link').forEach(a => {
+        el('omCatTabs').querySelectorAll('.cat-card').forEach(a => {
             a.classList.toggle('active', a.dataset.group === activeGroupKey);
         });
         el('omCatPanes').querySelectorAll('.product-card').forEach(card => {

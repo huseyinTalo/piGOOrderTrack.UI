@@ -23,18 +23,36 @@ public class ProductService : IProductService
     {
         return await _db.Products
             .AsNoTracking()
-            .OrderBy(p => p.Name)
+            .OrderBy(p => p.DisplayOrder).ThenBy(p => p.Name)
             .Select(p => new ProductListItemViewModel
             {
                 Id = p.Id,
                 Name = p.Name,
                 Price = p.Price,
                 CategoryName = p.Category.Name,
+                CategoryId = p.CategoryId,
                 TrackStock = p.TrackStock,
                 StockQuantity = p.StockQuantity,
-                IsStarred = p.IsStarred
+                IsStarred = p.IsStarred,
+                DisplayOrder = p.DisplayOrder,
+                Color = p.Color
             })
             .ToListAsync();
+    }
+
+    /// <summary>Persists a drag & drop ordering: DisplayOrder = index of the id in the posted list (one transaction).</summary>
+    public async Task ReorderAsync(List<int> orderedIds)
+    {
+        var products = await _db.Products.Where(p => orderedIds.Contains(p.Id)).ToListAsync();
+        var now = _clock.Now;
+        for (var i = 0; i < orderedIds.Count; i++)
+        {
+            var product = products.FirstOrDefault(p => p.Id == orderedIds[i]);
+            if (product is null) continue;
+            product.DisplayOrder = i + 1;
+            product.UpdatedAt = now;
+        }
+        await _db.SaveChangesAsync();
     }
 
     public async Task<bool?> ToggleStarAsync(int id)
@@ -63,7 +81,8 @@ public class ProductService : IProductService
                 Price = p.Price,
                 CategoryId = p.CategoryId,
                 TrackStock = p.TrackStock,
-                InitialStockQuantity = p.StockQuantity
+                InitialStockQuantity = p.StockQuantity,
+                Color = p.Color
             })
             .FirstOrDefaultAsync();
 
@@ -128,12 +147,15 @@ public class ProductService : IProductService
     public async Task CreateAsync(ProductFormViewModel model)
     {
         var now = _clock.Now;
+        var maxOrder = await _db.Products.IgnoreQueryFilters().MaxAsync(p => (int?)p.DisplayOrder) ?? 0;
         var product = new Product
         {
             Name = model.Name.Trim(),
             Price = model.Price,
             CategoryId = model.CategoryId,
             TrackStock = model.TrackStock,
+            Color = model.Color,
+            DisplayOrder = maxOrder + 1,   // new products go to the end
             StockQuantity = 0,
             CreatedAt = now,
             UpdatedAt = now
@@ -162,6 +184,7 @@ public class ProductService : IProductService
         product.Price = model.Price;
         product.CategoryId = model.CategoryId;
         product.TrackStock = model.TrackStock;
+        product.Color = model.Color;
         product.UpdatedAt = _clock.Now;
 
         await _db.SaveChangesAsync();

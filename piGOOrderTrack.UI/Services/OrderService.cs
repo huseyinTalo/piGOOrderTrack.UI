@@ -471,10 +471,12 @@ public class OrderService : IOrderService
 
     public async Task<List<ProductPickerGroupDto>> GetProductPickerAsync()
     {
+        // DisplayOrder (drag & drop, §10) drives both category and product ordering.
         var products = await _db.Products
             .AsNoTracking()
             .Include(p => p.Category)
-            .OrderBy(p => p.Category.Name).ThenBy(p => p.Name)
+            .OrderBy(p => p.Category.DisplayOrder).ThenBy(p => p.Category.Name)
+            .ThenBy(p => p.DisplayOrder).ThenBy(p => p.Name)
             .ToListAsync();
 
         var groups = new List<ProductPickerGroupDto>();
@@ -482,7 +484,7 @@ public class OrderService : IOrderService
         // "★ Favoriler" = manually starred products (IsStarred), not best-sellers.
         var favorites = products
             .Where(p => p.IsStarred)
-            .OrderBy(p => p.Name)
+            .OrderBy(p => p.DisplayOrder).ThenBy(p => p.Name)
             .Select(ToPickerItem)
             .ToList();
 
@@ -491,11 +493,14 @@ public class OrderService : IOrderService
             groups.Add(new ProductPickerGroupDto { GroupName = "★ Favoriler", Products = favorites });
         }
 
-        foreach (var categoryGroup in products.GroupBy(p => p.Category.Name).OrderBy(g => g.Key))
+        foreach (var categoryGroup in products
+            .GroupBy(p => p.Category)
+            .OrderBy(g => g.Key.DisplayOrder).ThenBy(g => g.Key.Name))
         {
             groups.Add(new ProductPickerGroupDto
             {
-                GroupName = categoryGroup.Key,
+                GroupName = categoryGroup.Key.Name,
+                Color = categoryGroup.Key.Color,
                 Products = categoryGroup.Select(ToPickerItem).ToList()
             });
         }
@@ -857,7 +862,8 @@ public class OrderService : IOrderService
         Name = p.Name,
         Price = p.Price,
         TrackStock = p.TrackStock,
-        StockQuantity = p.StockQuantity
+        StockQuantity = p.StockQuantity,
+        Color = p.Color ?? p.Category.Color
     };
 
     private async Task<Order?> LoadOrderAsync(int orderId)

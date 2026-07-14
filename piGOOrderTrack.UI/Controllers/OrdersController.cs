@@ -129,8 +129,9 @@ public class OrdersController : Controller
     public async Task<IActionResult> ClosedList(DateTime? from, DateTime? to)
     {
         // Local-time policy: inputs and stored values share the same (local) base.
+        // The picker's end hour is inclusive → widen by one hour for the half-open query.
         var fromValue = from ?? _clock.Now.AddDays(-7);
-        var toValue = to ?? _clock.Now;
+        var toValue = to?.AddHours(1) ?? _clock.Now;
         var orders = await _orderService.GetClosedOrdersAsync(fromValue, toValue);
         return Json(orders);
     }

@@ -6,23 +6,41 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3 mb-0">Kategoriler</h1>
-    <a asp-action="Create" class="btn btn-primary">Yeni Kategori</a>
+    <div class="d-flex gap-2">
+        <button type="button" id="saveOrderBtn" class="btn btn-success" disabled>Sırayı Kaydet</button>
+        <a asp-action="Create" class="btn btn-primary">Yeni Kategori</a>
+    </div>
 </div>
 
-<table class="table table-striped align-middle">
+<table class="table table-striped align-middle" id="categoryTable">
     <thead>
         <tr>
-            <th>Ad</th>
-            <th>Ürün Sayısı</th>
+            <th style="width:44px;"></th>
+            <th class="sortable" data-key="order" role="button">Sıra <span class="sort-arrow"></span></th>
+            <th class="sortable" data-key="name" role="button">Ad <span class="sort-arrow"></span></th>
+            <th class="sortable" data-key="count" role="button">Ürün Sayısı <span class="sort-arrow"></span></th>
+            <th>Renk</th>
             <th class="text-end">İşlemler</th>
         </tr>
     </thead>
-    <tbody>
+    <tbody id="categoryBody">
         @foreach (var category in Model)
         {
-            <tr>
+            <tr data-id="@category.Id" data-order="@category.DisplayOrder" data-name="@category.Name" data-count="@category.ProductCount">
+                <td><span class="drag-handle" title="Sürükleyerek sırala">☰</span></td>
+                <td class="order-cell">@category.DisplayOrder</td>
                 <td>@category.Name</td>
                 <td>@category.ProductCount</td>
+                <td>
+                    @if (!string.IsNullOrEmpty(category.Color))
+                    {
+                        <span class="color-dot" style="background:@category.Color;"></span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">—</span>
+                    }
+                </td>
                 <td class="text-end">
                     <a asp-action="Edit" asp-route-id="@category.Id" class="btn btn-sm btn-outline-secondary">Düzenle</a>
                     <form asp-action="Delete" asp-route-id="@category.Id" method="post" class="d-inline"
@@ -35,8 +53,92 @@
         @if (Model.Count == 0)
         {
             <tr>
-                <td colspan="3" class="text-center text-muted">Henüz kategori eklenmemiş.</td>
+                <td colspan="6" class="text-center text-muted">Henüz kategori eklenmemiş.</td>
             </tr>
         }
     </tbody>
 </table>
+
+<style>
+    .drag-handle { cursor: grab; color: #adb5bd; user-select: none; touch-action: none; font-size: 1.1rem; padding: 0 .4rem; }
+    .dragging-row { opacity: .6; background: #e9f2ff !important; }
+    .color-dot { display: inline-block; width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); vertical-align: middle; }
+    th.sortable { user-select: none; white-space: nowrap; }
+</style>
+
+@section Scripts {
+<script>
+(function () {
+    const body = document.getElementById('categoryBody');
+    const saveBtn = document.getElementById('saveOrderBtn');
+    let sortKey = 'order';
+    let sortAsc = true;
+    let dirty = false;
+
+    function dataRows() {
+        return [...body.querySelectorAll('tr[data-id]')];
+    }
+
+    function updateArrows() {
+        document.querySelectorAll('#categoryTable th.sortable').forEach(th => {
+            th.querySelector('.sort-arrow').textContent = th.dataset.key === sortKey ? (sortAsc ? '▲' : '▼') : '';
+        });
+    }
+
+    function sortRows() {
+        const rows = dataRows();
+        rows.sort((a, b) => {
+            let av, bv;
+            if (sortKey === 'name') { av = a.dataset.name.toLocaleLowerCase('tr'); bv = b.dataset.name.toLocaleLowerCase('tr'); }
+            else if (sortKey === 'count') { av = +a.dataset.count; bv = +b.dataset.count; }
+            else { av = +a.dataset.order; bv = +b.dataset.order; }
+            const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+            return sortAsc ? cmp : -cmp;
+        });
+        rows.forEach(r => body.appendChild(r));
+    }
+
+    document.querySelectorAll('#categoryTable th.sortable').forEach(th => {
+        th.addEventListener('click', () => {
+            if (dirty && sortKey === 'order' && th.dataset.key !== 'order') {
+                showToast('Kaydedilmemiş sıra değişikliği var. Önce "Sırayı Kaydet" ile kaydedin.', 'warning');
+                return;
+            }
+            if (sortKey === th.dataset.key) sortAsc = !sortAsc;
+            else { sortKey = th.dataset.key; sortAsc = true; }
+            sortRows();
+            updateArrows();
+        });
+    });
+
+    makeSortable(body, {
+        canSort: () => sortKey === 'order',
+        onBlocked: () => showToast('Sürükleyerek sıralama yalnızca liste "Sıra"ya göre sıralıyken kullanılabilir.', 'warning'),
+        onChange: () => {
+            dirty = true;
+            saveBtn.disabled = false;
+            // Renumber the visible order column live
+            dataRows().forEach((r, i) => {
+                r.dataset.order = i + 1;
+                r.querySelector('.order-cell').textContent = i + 1;
+            });
+        }
+    });
+
+    saveBtn.addEventListener('click', async () => {
+        const ids = dataRows().map(r => +r.dataset.id);
+        try {
+            saveBtn.disabled = true;
+            await postJson('/Categories/Reorder', ids);
+            dirty = false;
+            showToast('Sıralama kaydedildi.');
+        } catch (e) {
+            saveBtn.disabled = false;
+            showToast(e.message || 'Sıralama kaydedilemedi.', 'error');
+        }
+    });
+
+    updateArrows();
+})();
+</script>
+}

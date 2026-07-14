@@ -95,6 +95,19 @@ public class ProductsController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reorder([FromBody] List<int> orderedIds)
+    {
+        if (orderedIds is null || orderedIds.Count == 0)
+        {
+            return BadRequest(new { error = "Sıralanacak kayıt yok." });
+        }
+
+        await _productService.ReorderAsync(orderedIds);
+        return Ok(new { success = true });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> ToggleStar(int id)
     {
         var isStarred = await _productService.ToggleStarAsync(id);
