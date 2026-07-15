@@ -666,25 +666,21 @@ const OrderModal = (function () {
                 if (amount <= 0) { showToast('Yüzde hesabı 0 tutar üretti.', 'warning'); return; }
             }
 
-            // Rule B (visual): items whose FULL quantity is selected get struck by this payment.
-            const markedIds = [];
-            itemRows().forEach(r => {
-                if (!r.isDraft && !r.draftCancelled && (selUnits.get(r.key) || 0) === r.quantity) {
-                    markedIds.push(r.itemId);
-                }
-            });
+            // Mode (a) vs (b), §5.3: allocations are sent ONLY when the payment amount
+            // equals the selection sum. Any other amount (manually typed, %-discount…)
+            // is a plain amount-based payment — no allocations, no PaidQuantity change.
+            // The DB is touched exclusively here, in the "Ödeme Al" flow; selecting
+            // units never calls the server.
+            const allocations = Math.abs(selectionSum() - amount) < 0.005 ? selectedAllocations() : [];
 
             if (mode === 'live') {
                 if (!order) { showToast('Önce siparişi kaydedin.', 'warning'); return; }
                 try {
-                    // Get the allocations mapped directly from the user's current selection
-                    const allocations = selectedAllocations();
-
                     order = await postJson('/Orders/AddPayment', {
                         orderId: order.id,
                         paymentMethodId: m.id,
                         amount,
-                        allocations: allocations // Matching the C# public List<PaymentAllocationDto>? Allocations
+                        allocations
                     });
                     el('omPaymentAmount').value = '';
                     selUnits = new Map();
@@ -692,13 +688,11 @@ const OrderModal = (function () {
                     if (onChanged) onChanged();
                 } catch (e) { showToast(e.message, 'error'); }
             } else {
-                // FIXED: Populate allocations list for back-office corrections!
-                const allocations = selectedAllocations();
                 addPayments.push({
                     methodId: m.id,
                     amount,
                     methodName: m.name,
-                    allocations: allocations // Added this mapping
+                    allocations
                 });
                 el('omPaymentAmount').value = '';
                 selUnits = new Map();

@@ -277,7 +277,12 @@ public class OrderService : IOrderService
         // must equal the allocation sum so the money model (§5.3/§5.4) stays coherent.
         if (allocations is { Count: > 0 })
         {
+            // VALIDATE everything first, MUTATE only after: a failed validation must
+            // not leave half-advanced PaidQuantity values in the tracked context.
+            // PaidQuantity/PaymentAllocation are written ONLY here (the "Ödeme Al"
+            // flow) — unit selection in the modal is purely client-side.
             decimal allocSum = 0;
+            var resolved = new List<(OrderItem Item, int Quantity)>();
             foreach (var alloc in allocations)
             {
                 if (alloc.Quantity < 1)
@@ -291,25 +296,30 @@ public class OrderService : IOrderService
                     return OrderServiceResult.Fail("Seçilen kalem bulunamadı.");
                 }
 
-                var remaining = item.Quantity - item.PaidQuantity;
+                var remaining = item.Quantity - item.PaidQuantity - resolved.Where(r => r.Item.Id == item.Id).Sum(r => r.Quantity);
                 if (alloc.Quantity > remaining)
                 {
                     return OrderServiceResult.Fail($"'{alloc.OrderItemId}' kaleminde kalan adet {remaining}; {alloc.Quantity} adet seçilemez.");
                 }
 
-                item.PaidQuantity += alloc.Quantity;
                 allocSum += alloc.Quantity * item.UnitPriceAtSale;
-                _db.PaymentAllocations.Add(new PaymentAllocation
-                {
-                    Payment = payment,
-                    OrderItemId = item.Id,
-                    Quantity = alloc.Quantity
-                });
+                resolved.Add((item, alloc.Quantity));
             }
 
             if (allocSum != amount)
             {
                 return OrderServiceResult.Fail($"Ödeme tutarı ({amount:N2} ₺) seçili kalemlerin toplamına ({allocSum:N2} ₺) eşit olmalıdır.");
+            }
+
+            foreach (var (item, quantity) in resolved)
+            {
+                item.PaidQuantity += quantity;
+                _db.PaymentAllocations.Add(new PaymentAllocation
+                {
+                    Payment = payment,
+                    OrderItemId = item.Id,
+                    Quantity = quantity
+                });
             }
         }
 

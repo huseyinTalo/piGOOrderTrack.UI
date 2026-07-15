@@ -125,15 +125,19 @@ function monthRange(now) {
 }
 
 // ─── Drag & drop row sorting (hand-written, no library; mouse + touch) ──────
-// makeSortable(tbody, { canSort: () => bool, onChange: () => void })
-// Rows must carry data-id. Uses Pointer Events so it works on touch devices.
+// makeSortable(tbody, { canSort: () => bool, onBlocked: () => void, onChange: () => void })
+// Rows must carry data-id; the drag starts ONLY from a `.drag-handle` element so
+// buttons/links inside the row stay clickable. Pointer Events (works on touch);
+// a floating GHOST clone follows the pointer, the original row becomes the
+// dashed PLACEHOLDER showing the drop position, and the page auto-scrolls when
+// dragging near the viewport's top/bottom edge.
 function makeSortable(tbody, options) {
     options = options || {};
-    let draggingRow = null;
+    let dragging = false;
 
     tbody.addEventListener('pointerdown', e => {
         const handle = e.target.closest('.drag-handle');
-        if (!handle) return;
+        if (!handle || dragging) return;
         if (options.canSort && !options.canSort()) {
             if (options.onBlocked) options.onBlocked();
             return;
@@ -142,34 +146,91 @@ function makeSortable(tbody, options) {
         if (!row || row.parentElement !== tbody) return;
 
         e.preventDefault();
-        draggingRow = row;
-        row.classList.add('dragging-row');
+        dragging = true;
+
+        // Placeholder = the original row, faded + dashed; it is moved through
+        // the table during the drag, so it IS the visible drop indicator.
+        row.classList.add('drag-placeholder');
+
+        // Ghost = fixed-position clone following the pointer.
+        const rect = row.getBoundingClientRect();
+        const ghost = document.createElement('table');
+        ghost.className = tbody.closest('table')?.className || '';
+        ghost.classList.add('drag-ghost');
+        const ghostBody = document.createElement('tbody');
+        const clone = row.cloneNode(true);
+        clone.classList.remove('drag-placeholder');
+        // Freeze the column widths so the ghost matches the real row.
+        [...clone.children].forEach((td, i) => {
+            const src = row.children[i];
+            if (src) td.style.width = `${src.getBoundingClientRect().width}px`;
+        });
+        ghostBody.appendChild(clone);
+        ghost.appendChild(ghostBody);
+        ghost.style.width = `${rect.width}px`;
+        ghost.style.left = `${rect.left}px`;
+        document.body.appendChild(ghost);
+
+        const grabOffsetY = e.clientY - rect.top;
+        let lastClientY = e.clientY;
+        let scrollTimer = null;
+
+        function positionGhost(clientY) {
+            ghost.style.top = `${clientY - grabOffsetY}px`;
+        }
+        positionGhost(e.clientY);
+
+        function placeRowAt(clientY) {
+            const rows = [...tbody.querySelectorAll('tr[data-id]')].filter(r => r !== row && r.style.display !== 'none');
+            for (const other of rows) {
+                const r = other.getBoundingClientRect();
+                if (clientY > r.top && clientY < r.bottom) {
+                    const mid = r.top + r.height / 2;
+                    if (clientY < mid) tbody.insertBefore(row, other);
+                    else tbody.insertBefore(row, other.nextSibling);
+                    return;
+                }
+            }
+            // Above the first / below the last row → clamp to the ends.
+            if (rows.length) {
+                const first = rows[0].getBoundingClientRect();
+                const last = rows[rows.length - 1].getBoundingClientRect();
+                if (clientY <= first.top) tbody.insertBefore(row, rows[0]);
+                else if (clientY >= last.bottom) tbody.insertBefore(row, rows[rows.length - 1].nextSibling);
+            }
+        }
+
+        // Auto-scroll while the pointer sits near the viewport's top/bottom edge.
+        const EDGE = 60, STEP = 14;
+        function autoScrollTick() {
+            let dy = 0;
+            if (lastClientY < EDGE) dy = -STEP * (1 - lastClientY / EDGE);
+            else if (lastClientY > window.innerHeight - EDGE) dy = STEP * (1 - (window.innerHeight - lastClientY) / EDGE);
+            if (dy) {
+                window.scrollBy(0, dy);
+                placeRowAt(lastClientY);   // re-evaluate drop position after scroll
+            }
+            scrollTimer = requestAnimationFrame(autoScrollTick);
+        }
+        scrollTimer = requestAnimationFrame(autoScrollTick);
+
         try { handle.setPointerCapture(e.pointerId); } catch { }
 
         const onMove = ev => {
-            if (!draggingRow) return;
             ev.preventDefault();
-            // Find the row whose vertical middle the pointer is over
-            const rows = [...tbody.querySelectorAll('tr')].filter(r => r !== draggingRow);
-            for (const other of rows) {
-                const rect = other.getBoundingClientRect();
-                if (ev.clientY > rect.top && ev.clientY < rect.bottom) {
-                    const mid = rect.top + rect.height / 2;
-                    if (ev.clientY < mid) tbody.insertBefore(draggingRow, other);
-                    else tbody.insertBefore(draggingRow, other.nextSibling);
-                    break;
-                }
-            }
+            lastClientY = ev.clientY;
+            positionGhost(ev.clientY);
+            placeRowAt(ev.clientY);
         };
         const onUp = () => {
-            if (draggingRow) {
-                draggingRow.classList.remove('dragging-row');
-                draggingRow = null;
-                if (options.onChange) options.onChange();
-            }
+            cancelAnimationFrame(scrollTimer);
+            ghost.remove();
+            row.classList.remove('drag-placeholder');
+            dragging = false;
             handle.removeEventListener('pointermove', onMove);
             handle.removeEventListener('pointerup', onUp);
             handle.removeEventListener('pointercancel', onUp);
+            if (options.onChange) options.onChange();
         };
         handle.addEventListener('pointermove', onMove);
         handle.addEventListener('pointerup', onUp);

@@ -27,7 +27,7 @@
         @foreach (var category in Model)
         {
             <tr data-id="@category.Id" data-order="@category.DisplayOrder" data-name="@category.Name" data-count="@category.ProductCount">
-                <td><span class="drag-handle" title="Sürükleyerek sırala">☰</span></td>
+                <td><span class="drag-handle" title="Sürükleyerek sırala">⠿</span></td>
                 <td class="order-cell">@category.DisplayOrder</td>
                 <td>@category.Name</td>
                 <td>@category.ProductCount</td>
@@ -60,8 +60,7 @@
 </table>
 
 <style>
-    .drag-handle { cursor: grab; color: #adb5bd; user-select: none; touch-action: none; font-size: 1.1rem; padding: 0 .4rem; }
-    .dragging-row { opacity: .6; background: #e9f2ff !important; }
+    /* drag-handle / placeholder / ghost styles live in site.css (shared) */
     .color-dot { display: inline-block; width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); vertical-align: middle; }
     th.sortable { user-select: none; white-space: nowrap; }
 </style>

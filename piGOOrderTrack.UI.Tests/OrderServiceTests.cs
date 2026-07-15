@@ -142,6 +142,49 @@ public class OrderServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task PaidQuantity_and_allocations_are_written_only_by_AddPayment_and_refunded_on_delete()
+    {
+        // Scenario: 12 teas, operator "selects" 3 units in the modal. Selection is
+        // purely client-side — until AddPayment runs, the DB must stay at 0/12.
+        var (table, product, method) = await SeedAsync();
+        var draft = await _service.SaveDraftAsync(table.Id, null, new List<DraftItemDto>
+        {
+            new() { ProductId = product.Id, Quantity = 12 }   // 12 × 30 = 360
+        });
+        Assert.True(draft.Success, draft.Error);
+        var itemId = draft.Order!.Items.Single().Id;
+
+        // Nothing has paid units or allocations after save/selection.
+        Assert.Equal(0, (await _db.OrderItems.AsNoTracking().SingleAsync(i => i.Id == itemId)).PaidQuantity);
+        Assert.Empty(_db.PaymentAllocations.AsNoTracking());
+
+        // "Ödeme Al" with 3 selected units (amount MUST equal the selection sum).
+        var pay = await _service.AddPaymentAsync(draft.Order.Id, method.Id, 90m,
+            new List<PaymentAllocationDto> { new() { OrderItemId = itemId, Quantity = 3 } });
+        Assert.True(pay.Success, pay.Error);
+
+        var itemAfterPay = await _db.OrderItems.AsNoTracking().SingleAsync(i => i.Id == itemId);
+        Assert.Equal(3, itemAfterPay.PaidQuantity);          // remaining = 9 (0/9 counter)
+        var alloc = await _db.PaymentAllocations.AsNoTracking().SingleAsync();
+        Assert.Equal(3, alloc.Quantity);
+        Assert.Equal(itemId, alloc.OrderItemId);
+
+        // Amount ≠ selection sum → rejected AND no partial PaidQuantity leak.
+        var mismatch = await _service.AddPaymentAsync(draft.Order.Id, method.Id, 50m,
+            new List<PaymentAllocationDto> { new() { OrderItemId = itemId, Quantity = 2 } });
+        Assert.False(mismatch.Success);
+        Assert.Equal(3, (await _db.OrderItems.AsNoTracking().SingleAsync(i => i.Id == itemId)).PaidQuantity);
+        Assert.Equal(1, await _db.PaymentAllocations.AsNoTracking().CountAsync());
+
+        // Deleting the payment refunds the units and removes the allocations.
+        var paymentId = pay.Order!.Payments.Single().Id;
+        var remove = await _service.RemovePaymentAsync(paymentId, null);
+        Assert.True(remove.Success, remove.Error);
+        Assert.Equal(0, (await _db.OrderItems.AsNoTracking().SingleAsync(i => i.Id == itemId)).PaidQuantity);
+        Assert.Empty(_db.PaymentAllocations.AsNoTracking());
+    }
+
+    [Fact]
     public async Task CancelItem_requires_reason_of_at_least_five_chars()
     {
         var (table, product, _) = await SeedAsync();
