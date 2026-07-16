@@ -1,11 +1,19 @@
 /*
  * Shared order modal (Views/Shared/_OrderModal.cshtml).
  * Two modes with the SAME component:
- *   - 'live':   open/append orders on the live floor plan. Draft items persist only on Kaydet
- *               (single transaction); payments / item cancel / close persist immediately (AJAX).
- *   - 'closed': 7-day back-office correction of a Closed order. EVERYTHING (item add/cancel,
- *               payment add/remove/method change) is drafted and applied atomically on Kaydet;
- *               the order stays Closed and Paid == Total is re-validated server-side.
+ *   - 'live':   open/append orders on the live floor plan. Draft items persist only on Kaydet;
+ *               payments / item cancel / close persist immediately (AJAX).
+ *   - 'closed': 7-day back-office correction of a Closed order — everything drafted, applied
+ *               atomically on Kaydet; the order stays Closed, Paid == Total re-validated.
+ *
+ * Item cancellation REQUIRES a reason (min 5 chars); payment deletion asks none.
+ * ITEM-UNIT PAYMENT TRACKING: each row shows a persistent `selected/remaining`
+ * counter (remaining = Quantity - PaidQuantity, SERVER-side data). Taking a payment
+ * with selected units writes PaymentAllocations and advances PaidQuantity; deleting
+ * that payment refunds the units. A row with remaining == 0 is struck through
+ * (and every row is struck when the order is Closed).
+ * Discount ("İndirim", IsSystem method): added like a payment (₺ or % input), counts toward
+ * PaidAmount (§5.4 applies) but is reported separately in statistics; no reason required.
  */
 const OrderModal = (function () {
     let bsModal = null;
@@ -17,17 +25,19 @@ const OrderModal = (function () {
 
     // Drafts
     let draft = [];             // additions: [{productId, name, price, quantity}]
-    let draftCancelIds = [];    // closed mode: item ids marked cancelled
-    let removePaymentIds = [];  // closed mode
+    let draftCancels = [];      // closed mode: [{orderItemId, reason}]
+    let removePayments = [];    // closed mode: [{paymentId, reason}]
     let changeMethods = {};     // closed mode: paymentId -> new methodId
     let addPayments = [];       // closed mode: [{methodId, amount, methodName}]
 
     let pickerGroups = null;
     let paymentMethods = null;
     let selectedMethodId = null;
-    // Item rows selected in the ORDER ITEMS section (amount-fill convenience only).
-    // Keys: "p<itemId>" for persisted items, "d<index>" for unsaved draft rows.
-    let selectedItems = new Set();
+    let discountMode = 'amount';    // 'amount' | 'percent' (only for the İndirim method)
+
+    // Unit-level selection in the ORDER ITEMS table (amount-fill convenience only).
+    // Keys: "p<itemId>" persisted, "d<index>" draft. Value: selected unit count.
+    let selUnits = new Map();
 
     function esc(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -38,19 +48,57 @@ const OrderModal = (function () {
     function resetState() {
         order = null;
         draft = [];
-        draftCancelIds = [];
-        removePaymentIds = [];
+        draftCancels = [];
+        removePayments = [];
         changeMethods = {};
         addPayments = [];
-        selectedItems = new Set();
-        activeGroupKey = null;   // each modal open starts on the "★ Favoriler" tab
+        selUnits = new Map();
+        discountMode = 'amount';
+    }
+
+    // ─── Selection persistence ────────────────────────────────────────────
+    // The unit-selection lives in the JS STATE (selUnits map), never in the DOM;
+    // every render re-applies badges from it, so re-renders (e.g. after adding a
+    // payment) can no longer wipe the selection. It is also mirrored to
+    // sessionStorage (keyed by order id) so closing and reopening the modal
+    // restores it; the key is cleared when the order is closed / the correction
+    // is saved. Only persisted item keys (p*) are stored — draft rows die with
+    // the draft anyway.
+    function selectionStorageKey() {
+        if (order) return `orderSelection:${order.id}`;
+        return null;
+    }
+
+    function saveSelection() {
+        const key = selectionStorageKey();
+        if (!key) return;
+        const data = {};
+        selUnits.forEach((count, k) => { if (k.startsWith('p')) data[k] = count; });
+        try { sessionStorage.setItem(key, JSON.stringify(data)); } catch { }
+    }
+
+    function loadSelection() {
+        const key = selectionStorageKey();
+        if (!key) return;
+        try {
+            const raw = sessionStorage.getItem(key);
+            if (!raw) return;
+            const data = JSON.parse(raw);
+            Object.entries(data).forEach(([k, count]) => selUnits.set(k, count));
+        } catch { }
+    }
+
+    function clearSelectionStorage() {
+        const key = selectionStorageKey();
+        if (key) { try { sessionStorage.removeItem(key); } catch { } }
     }
 
     async function ensureLookups() {
         if (!pickerGroups) pickerGroups = await getJson('/Orders/ProductPicker') || [];
         if (!paymentMethods) {
             paymentMethods = await getJson('/Orders/PaymentMethods') || [];
-            selectedMethodId = paymentMethods.length ? paymentMethods[0].id : null;
+            const firstNormal = paymentMethods.find(m => !m.isSystem);
+            selectedMethodId = firstNormal ? firstNormal.id : (paymentMethods[0]?.id ?? null);
         }
     }
 
@@ -73,6 +121,7 @@ const OrderModal = (function () {
 
         const existing = await getJson(`/Orders/GetActiveOrder?tableId=${t.id}`);
         order = existing && existing.id ? existing : null;
+        loadSelection();
 
         renderAll();
         show();
@@ -86,13 +135,14 @@ const OrderModal = (function () {
         await ensureLookups();
 
         order = await getJson(`/Orders/GetOrder?orderId=${orderId}`);
-        if (!order) { alert('Sipariş yüklenemedi.'); return; }
+        if (!order) { showToast('Sipariş yüklenemedi.', 'error'); return; }
 
         el('omTitle').textContent = `Masa: ${order.tableName}`;
         el('omSeats').style.display = 'none';
         el('omClosedBadge').style.display = '';
         el('omReadOnlyBadge').style.display = readOnly ? '' : 'none';
         el('omOrderName').value = order.name || '';
+        loadSelection();
 
         renderAll();
         show();
@@ -104,12 +154,7 @@ const OrderModal = (function () {
     }
 
     // ─── Picker: category tabs, "★ Favoriler" default ────────────────────────
-    // All product cards live in ONE container; every card carries its group key
-    // (data-group = category name or the Favoriler group). The active tab and the
-    // visible cards are bound through that explicit key — never through indexes —
-    // so switching tabs always shows exactly that category's products (and the
-    // Favoriler tab only IsStarred products; soft-deleted products never arrive
-    // from the server at all).
+
     let activeGroupKey = null;
 
     function isFavGroup(name) { return name.includes('Favoriler'); }
@@ -125,7 +170,6 @@ const OrderModal = (function () {
         const groups = pickerGroups || [];
         if (!groups.length) return;
 
-        // Default (or restore) active tab: "★ Favoriler" when present, else first group.
         if (!groups.find(g => g.groupName === activeGroupKey)) {
             const fav = groups.find(g => isFavGroup(g.groupName));
             activeGroupKey = fav ? fav.groupName : groups[0].groupName;
@@ -136,33 +180,33 @@ const OrderModal = (function () {
         panes.appendChild(cardsWrap);
 
         groups.forEach(g => {
-            // Tab
-            const li = document.createElement('li');
-            li.className = 'nav-item';
-            const a = document.createElement('a');
-            a.href = '#';
-            a.className = 'nav-link';
-            a.dataset.group = g.groupName;
-            a.textContent = g.groupName;
-            a.addEventListener('click', e => {
-                e.preventDefault();
+            // Category CARD (same size as product cards), painted with the category color.
+            const cat = document.createElement('div');
+            cat.className = 'cat-card';
+            cat.dataset.group = g.groupName;
+            cat.innerHTML = '<div class="c-name"></div>';
+            const nameEl = cat.querySelector('.c-name');
+            nameEl.textContent = g.groupName;
+            nameEl.title = g.groupName;   // full name on hover when ellipsed
+            paintCard(cat, g.color);
+            cat.addEventListener('click', () => {
                 activeGroupKey = g.groupName;
                 applyPickerFilter();
             });
-            li.appendChild(a);
-            tabs.appendChild(li);
+            tabs.appendChild(cat);
 
-            // Cards of this group — tagged with the SAME key the tab carries
             g.products.forEach(p => {
                 const card = document.createElement('div');
                 card.className = 'product-card';
                 card.dataset.group = g.groupName;
-                card.dataset.categoryId = isFavGroup(g.groupName) ? '' : g.groupName;
                 card.dataset.starred = isFavGroup(g.groupName) ? 'true' : 'false';
                 card.innerHTML = `<div class="p-name"></div><div class="p-price"></div>` +
                     (p.trackStock ? `<div class="p-stock">Stok: ${p.stockQuantity}</div>` : '');
-                card.querySelector('.p-name').textContent = p.name;
+                const pName = card.querySelector('.p-name');
+                pName.textContent = p.name;
+                pName.title = p.name;
                 card.querySelector('.p-price').textContent = formatMoney(p.price);
+                paintCard(card, p.color);
                 card.addEventListener('click', () => addToDraft(p));
                 cardsWrap.appendChild(card);
             });
@@ -171,9 +215,8 @@ const OrderModal = (function () {
         applyPickerFilter();
     }
 
-    // Show ONLY the cards whose data-group matches the active tab's key.
     function applyPickerFilter() {
-        el('omCatTabs').querySelectorAll('.nav-link').forEach(a => {
+        el('omCatTabs').querySelectorAll('.cat-card').forEach(a => {
             a.classList.toggle('active', a.dataset.group === activeGroupKey);
         });
         el('omCatPanes').querySelectorAll('.product-card').forEach(card => {
@@ -185,60 +228,28 @@ const OrderModal = (function () {
         const existing = draft.find(d => d.productId === p.id);
         if (existing) existing.quantity++;
         else draft.push({ productId: p.id, name: p.name, price: p.price, quantity: 1 });
-        refreshItemsAndSummary();
+        refreshTables();
     }
 
-    // ─── Grouping helper (feeds the READ-ONLY summary) ───────────────────────
-
-    function buildGroups() {
-        const map = new Map(); // productId -> group
-        const grp = (p, name, price) => {
-            if (!map.has(p)) map.set(p, {
-                productId: p, name, activeQty: 0, activeAmount: 0,
-                draftQty: 0, draftAmount: 0, cancelledQty: 0,
-                activeItemIds: [], draftCancelledIds: []
-            });
-            return map.get(p);
-        };
-
-        (order ? order.items : []).forEach(i => {
-            const g = grp(i.productId, i.productName);
-            if (i.status === 1) { g.cancelledQty += i.quantity; return; }
-            if (mode === 'closed' && draftCancelIds.includes(i.id)) {
-                g.draftCancelledIds.push(i.id);
-                g.cancelledQty += i.quantity;
-                return;
-            }
-            g.activeQty += i.quantity;
-            g.activeAmount += i.lineTotal;
-            g.activeItemIds.push(i.id);
-        });
-
-        draft.forEach(d => {
-            const g = grp(d.productId, d.name);
-            g.draftQty += d.quantity;
-            g.draftAmount += d.price * d.quantity;
-        });
-
-        return [...map.values()].filter(g => g.activeQty || g.draftQty || g.draftCancelledIds.length || g.cancelledQty);
-    }
-
-    // ─── A) ORDER ITEMS (interactive): one row per item, ungrouped ───────────
-    // Rows are selectable to prefill the payment amount (convenience only —
-    // which item was paid is never recorded). Per-item cancel lives here (§5.6).
+    // ─── A) ORDER ITEMS (interactive, ungrouped) ─────────────────────────────
+    // Cancelled items are REMOVED from this table entirely (they only appear in
+    // the product-sales report's cancelled-items table).
 
     function itemRows() {
         const rows = [];
         (order ? order.items : []).forEach(i => {
-            const draftCancelled = mode === 'closed' && draftCancelIds.includes(i.id);
+            if (i.status === 1) return;   // cancelled → not shown anywhere in the modal
+            const dc = mode === 'closed' ? draftCancels.find(c => c.orderItemId === i.id) : null;
             rows.push({
                 key: `p${i.id}`,
                 itemId: i.id,
                 name: i.productName,
                 quantity: i.quantity,
+                paidQuantity: i.paidQuantity || 0,
+                remaining: Math.max(0, i.quantity - (i.paidQuantity || 0)),
+                unitPrice: i.unitPriceAtSale,
                 amount: i.lineTotal,
-                cancelled: i.status === 1,
-                draftCancelled,
+                draftCancelled: !!dc,
                 isDraft: false
             });
         });
@@ -248,8 +259,10 @@ const OrderModal = (function () {
                 draftIndex: idx,
                 name: d.name,
                 quantity: d.quantity,
+                paidQuantity: 0,
+                remaining: d.quantity,
+                unitPrice: d.price,
                 amount: d.price * d.quantity,
-                cancelled: false,
                 draftCancelled: false,
                 isDraft: true
             });
@@ -257,31 +270,50 @@ const OrderModal = (function () {
         return rows;
     }
 
+    // Strike-through rule: a row whose REMAINING units hit 0 (fully paid) is
+    // struck; when the order is Closed every row is struck. Deleting a payment
+    // refunds units server-side, remaining rises above 0 and the strike lifts.
+    // FIXED: Strikethrough is forced on ALL rows in closed mode or when order is already closed
+    function isRowStruck(r) {
+        if (mode === 'closed') return true;
+        if (order && order.status === 1) return true;
+        return !r.isDraft && r.remaining === 0;
+    }
+
     function renderItems() {
-        const wrap = el('omItems');
-        wrap.innerHTML = '';
+        const body = el('omItemsBody');
+        body.innerHTML = '';
         const rows = itemRows();
 
         if (!rows.length) {
-            wrap.innerHTML = '<div class="list-group-item text-muted small">Henüz ürün yok.</div>';
+            body.innerHTML = '<tr><td colspan="5" class="text-muted small text-center">Henüz ürün yok.</td></tr>';
             return;
         }
 
         rows.forEach(r => {
-            const inactive = r.cancelled || r.draftCancelled;
-            const row = document.createElement('div');
-            row.className = 'list-group-item item-row d-flex align-items-center gap-2 py-1' +
-                (selectedItems.has(r.key) ? ' selected' : '');
+            const selCount = Math.min(selUnits.get(r.key) || 0, r.remaining);
+            const tr = document.createElement('tr');
+            tr.className = 'item-row' +
+                (selCount > 0 ? ' selected' : '') +
+                (isRowStruck(r) && !r.draftCancelled ? ' paid-struck' : '') +
+                (r.draftCancelled ? ' paid-struck' : '');
 
-            const label = document.createElement('div');
-            label.className = 'flex-grow-1' + (inactive ? ' text-decoration-line-through text-muted' : '');
-            const draftNote = r.isDraft ? ' <span class="badge bg-info badge-draft">taslak</span>' : '';
-            const cancelNote = r.cancelled ? ' <span class="badge bg-secondary badge-draft">iptal</span>'
-                : r.draftCancelled ? ' <span class="badge bg-warning text-dark badge-draft">iptal (taslak)</span>' : '';
-            label.innerHTML = `${esc(r.name)} ×${r.quantity} — <strong>${formatMoney(r.amount)}</strong>${draftNote}${cancelNote}`;
-            row.appendChild(label);
+            // Persistent counter: selected/REMAINING (remaining comes from the server —
+            // PaidQuantity — so it survives refreshes and other devices).
+            const badges =
+                (r.isDraft ? ' <span class="badge bg-info badge-draft">taslak</span>' : '') +
+                (r.draftCancelled ? ' <span class="badge bg-warning text-dark badge-draft">iptal (taslak)</span>' : '') +
+                ` <span class="badge ${selCount > 0 ? 'bg-primary' : 'bg-secondary'} sel-badge">${selCount}/${r.remaining}</span>`;
 
-            if (!readOnly && !r.cancelled) {
+            tr.innerHTML = `
+                <td>${esc(r.name)}${badges}</td>
+                <td class="text-end">${r.quantity}</td>
+                <td class="text-end">${formatMoney(r.unitPrice)}</td>
+                <td class="text-end">${formatMoney(r.amount)}</td>
+                <td class="text-end"></td>`;
+
+            const actions = tr.children[4];
+            if (!readOnly && !r.draftCancelled) {
                 if (r.isDraft) {
                     const minus = document.createElement('button');
                     minus.className = 'btn btn-sm btn-outline-danger py-0';
@@ -291,105 +323,106 @@ const OrderModal = (function () {
                         e.stopPropagation();
                         const d = draft[r.draftIndex];
                         if (d && --d.quantity <= 0) draft.splice(r.draftIndex, 1);
-                        selectedItems.delete(r.key);
-                        refreshItemsAndSummary();
+                        selUnits.delete(r.key);
+                        refreshTables();
                     });
-                    row.appendChild(minus);
-                } else if (r.draftCancelled) {
-                    const undo = document.createElement('button');
-                    undo.className = 'btn btn-sm btn-outline-secondary py-0';
-                    undo.textContent = 'geri al';
-                    undo.addEventListener('click', e => {
-                        e.stopPropagation();
-                        draftCancelIds = draftCancelIds.filter(x => x !== r.itemId);
-                        refreshItemsAndSummary();
-                    });
-                    row.appendChild(undo);
+                    actions.appendChild(minus);
                 } else {
                     const cancelBtn = document.createElement('button');
                     cancelBtn.className = 'btn btn-sm btn-outline-danger py-0';
                     cancelBtn.textContent = 'İptal';
                     cancelBtn.addEventListener('click', async e => {
                         e.stopPropagation();
+                        const reason = await confirmDialog(`${r.name} kalemi iptal edilecek.`, 'Kalem İptali',
+                            { input: true, minLength: 5, placeholder: 'İptal açıklaması (zorunlu, en az 5 karakter)' });
+                        if (reason === null) return;
                         if (mode === 'live') {
-                            if (!confirm(`${r.name} kalemini iptal etmek istediğinize emin misiniz?`)) return;
                             try {
-                                order = await postJson('/Orders/CancelItem', { orderItemId: r.itemId });
-                                selectedItems.delete(r.key);
+                                order = await postJson('/Orders/CancelItem', { orderItemId: r.itemId, reason });
+                                selUnits.delete(r.key);
+                                saveSelection();
                                 renderAll();
+                                showToast('Kalem iptal edildi.');
                                 if (onChanged) onChanged();
-                            } catch (err) { alert(err.message); }
+                            } catch (err) { showToast(err.message, 'error'); }
                         } else {
-                            draftCancelIds.push(r.itemId);
-                            selectedItems.delete(r.key);
-                            refreshItemsAndSummary();
+                            draftCancels.push({ orderItemId: r.itemId, reason });
+                            selUnits.delete(r.key);
+                            saveSelection();
+                            refreshTables();
                         }
                     });
-                    row.appendChild(cancelBtn);
+                    actions.appendChild(cancelBtn);
                 }
             }
+            if (!readOnly && r.draftCancelled) {
+                const undo = document.createElement('button');
+                undo.className = 'btn btn-sm btn-outline-secondary py-0';
+                undo.textContent = 'geri al';
+                undo.addEventListener('click', e => {
+                    e.stopPropagation();
+                    draftCancels = draftCancels.filter(c => c.orderItemId !== r.itemId);
+                    refreshTables();
+                });
+                actions.appendChild(undo);
+            }
 
-            if (!inactive) {
-                row.addEventListener('click', () => {
-                    if (selectedItems.has(r.key)) selectedItems.delete(r.key);
-                    else selectedItems.add(r.key);
+            // Unit-by-unit amount fill: each click adds ONE unit; one click past
+            // the row's REMAINING count resets the row's selection to 0.
+            if (!r.draftCancelled && r.remaining > 0) {
+                tr.addEventListener('click', () => {
+                    const cur = selUnits.get(r.key) || 0;
+                    const next = cur + 1;
+                    if (next > r.remaining) selUnits.delete(r.key);
+                    else selUnits.set(r.key, next);
+                    saveSelection();
                     renderItems();
                     fillAmountFromSelection();
                 });
             }
 
-            wrap.appendChild(row);
+            body.appendChild(tr);
         });
+    }
+
+    function selectionSum() {
+        let sum = 0;
+        itemRows().forEach(r => {
+            const c = selUnits.get(r.key) || 0;
+            if (c > 0 && !r.draftCancelled) sum += Math.min(c, r.remaining) * r.unitPrice;
+        });
+        return sum;
+    }
+
+    // Allocations for a payment: selected units of PERSISTED items (capped at remaining).
+    function selectedAllocations() {
+        const allocs = [];
+        itemRows().forEach(r => {
+            const c = Math.min(selUnits.get(r.key) || 0, r.remaining);
+            if (c > 0 && !r.isDraft && !r.draftCancelled) {
+                allocs.push({ orderItemId: r.itemId, quantity: c });
+            }
+        });
+        return allocs;
     }
 
     function fillAmountFromSelection() {
-        let sum = 0;
-        itemRows().forEach(r => {
-            if (selectedItems.has(r.key) && !r.cancelled && !r.draftCancelled) sum += r.amount;
-        });
+        const sum = selectionSum();
         if (sum > 0) el('omPaymentAmount').value = sum.toFixed(2);
     }
 
-    // ─── B) ORDER SUMMARY (READ-ONLY, additional section): grouped by product ─
-    // No selection, no cancel, no interaction of any kind.
-
-    function renderSummary() {
-        const wrap = el('omSummary');
-        wrap.innerHTML = '';
-        const groups = buildGroups();
-
-        if (!groups.length) {
-            wrap.innerHTML = '<div class="list-group-item summary-row text-muted small">Henüz ürün yok.</div>';
-            return;
-        }
-
-        groups.forEach(g => {
-            const qty = g.activeQty + g.draftQty;
-            if (!qty && !g.cancelledQty) return;
-            const amount = g.activeAmount + g.draftAmount;
-            const row = document.createElement('div');
-            row.className = 'list-group-item summary-row py-1';
-            const cancelledNote = g.cancelledQty ? ` <span class="text-muted small text-decoration-line-through">(+${g.cancelledQty} iptal)</span>` : '';
-            const draftNote = g.draftQty ? ` <span class="badge bg-info badge-draft">+${g.draftQty} taslak</span>` : '';
-            row.innerHTML = `<strong>${esc(g.name)}</strong> ×${qty} — <strong>${formatMoney(amount)}</strong>${draftNote}${cancelledNote}`;
-            wrap.appendChild(row);
-        });
-    }
-
-    function refreshItemsAndSummary() {
-        renderItems();
-        renderSummary();
-        renderTotals();
-    }
-
     // ─── Payments ────────────────────────────────────────────────────────────
+
+    function selectedMethod() {
+        return (paymentMethods || []).find(m => m.id === selectedMethodId) || null;
+    }
 
     function renderMethodCards() {
         const wrap = el('omMethodCards');
         wrap.innerHTML = '';
         (paymentMethods || []).forEach(m => {
             const card = document.createElement('div');
-            card.className = 'pay-method-card' + (m.id === selectedMethodId ? ' selected' : '');
+            card.className = 'pay-method-card' + (m.id === selectedMethodId ? ' selected' : '') + (m.isSystem ? ' discount' : '');
             card.textContent = m.name;
             card.addEventListener('click', () => {
                 selectedMethodId = m.id;
@@ -397,19 +430,29 @@ const OrderModal = (function () {
             });
             wrap.appendChild(card);
         });
+        updateDiscountModeUi();
+    }
+
+    function updateDiscountModeUi() {
+        const m = selectedMethod();
+        const group = el('omDiscountModeGroup');
+        group.style.display = m && m.isSystem ? '' : 'none';
+        if (!(m && m.isSystem)) discountMode = 'amount';
+        el('omModeAmount').classList.toggle('active', discountMode === 'amount');
+        el('omModePercent').classList.toggle('active', discountMode === 'percent');
+        el('omPaymentAmount').placeholder = discountMode === 'percent' ? '%' : 'Tutar';
     }
 
     function effectiveTotals() {
-        // Total: persisted active items (minus closed-mode draft cancels) + draft additions
         let total = 0, paid = 0;
         if (order) {
             order.items.forEach(i => {
                 if (i.status === 1) return;
-                if (mode === 'closed' && draftCancelIds.includes(i.id)) return;
+                if (mode === 'closed' && draftCancels.some(c => c.orderItemId === i.id)) return;
                 total += i.lineTotal;
             });
             order.payments.forEach(p => {
-                if (mode === 'closed' && removePaymentIds.includes(p.id)) return;
+                if (mode === 'closed' && removePayments.some(r => r.paymentId === p.id)) return;
                 paid += p.amount;
             });
         }
@@ -424,7 +467,7 @@ const OrderModal = (function () {
         if (!order && !addPayments.length) return;
 
         (order ? order.payments : []).forEach(p => {
-            const removed = mode === 'closed' && removePaymentIds.includes(p.id);
+            const removed = mode === 'closed' && removePayments.some(r => r.paymentId === p.id);
             const tr = document.createElement('tr');
             if (removed) tr.className = 'text-decoration-line-through text-muted';
 
@@ -442,7 +485,7 @@ const OrderModal = (function () {
                 });
                 methodTd.appendChild(sel);
             } else {
-                methodTd.textContent = p.paymentMethodName;
+                methodTd.textContent = p.paymentMethodName + (p.isDiscount ? ' (indirim)' : '');
             }
 
             const amountTd = document.createElement('td');
@@ -456,16 +499,23 @@ const OrderModal = (function () {
                 btn.className = `btn btn-sm ${removed ? 'btn-outline-secondary' : 'btn-outline-danger'} py-0`;
                 btn.textContent = removed ? 'geri al' : 'Sil';
                 btn.addEventListener('click', async () => {
+                    if (removed) {
+                        removePayments = removePayments.filter(r => r.paymentId !== p.id);
+                        renderPayments(); renderTotals();
+                        return;
+                    }
+                    // Payment deletion asks NO reason — only a Bootstrap confirm (§5.6).
+                    if (!await confirmDialog(`${formatMoney(p.amount)} tutarındaki ödeme silinecek.`, 'Ödeme Silme')) return;
                     if (mode === 'live') {
-                        if (!confirm('Bu ödemeyi silmek istediğinize emin misiniz?')) return;
                         try {
                             order = await postJson('/Orders/RemovePayment', { paymentId: p.id });
-                            renderAll();
+                            renderAll();   // selection state survives: badges re-applied from selUnits
+                            showToast('Ödeme silindi.');
                             if (onChanged) onChanged();
-                        } catch (e) { alert(e.message); }
+                        } catch (e) { showToast(e.message, 'error'); }
                     } else {
-                        if (removed) removePaymentIds = removePaymentIds.filter(x => x !== p.id);
-                        else { removePaymentIds.push(p.id); delete changeMethods[p.id]; }
+                        removePayments.push({ paymentId: p.id });
+                        delete changeMethods[p.id];
                         renderPayments(); renderTotals();
                     }
                 });
@@ -494,7 +544,7 @@ const OrderModal = (function () {
     // ─── Totals + buttons ────────────────────────────────────────────────────
 
     function hasClosedDraftChanges() {
-        return draft.length || draftCancelIds.length || removePaymentIds.length ||
+        return draft.length || draftCancels.length || removePayments.length ||
             Object.keys(changeMethods).length || addPayments.length;
     }
 
@@ -522,6 +572,11 @@ const OrderModal = (function () {
         }
     }
 
+    function refreshTables() {
+        renderItems();
+        renderTotals();
+    }
+
     function renderAll() {
         el('omNameRow').style.display = mode === 'live' ? '' : 'none';
         el('omSaveNameBtn').style.display = mode === 'live' && order ? '' : 'none';
@@ -533,16 +588,17 @@ const OrderModal = (function () {
         el('omAddPaymentBtn').disabled = readOnly;
 
         renderPicker();
-        renderItems();
-        renderSummary();
+        refreshTables();
         renderMethodCards();
         renderPayments();
-        renderTotals();
     }
 
     // ─── Wire up static buttons (once) ───────────────────────────────────────
 
     function init() {
+        el('omModeAmount').addEventListener('click', () => { discountMode = 'amount'; updateDiscountModeUi(); });
+        el('omModePercent').addEventListener('click', () => { discountMode = 'percent'; updateDiscountModeUi(); });
+
         el('omSaveBtn').addEventListener('click', async () => {
             try {
                 if (mode === 'live') {
@@ -553,23 +609,34 @@ const OrderModal = (function () {
                         items: draft.map(d => ({ productId: d.productId, quantity: d.quantity }))
                     });
                     draft = [];
-                    pickerGroups = await getJson('/Orders/ProductPicker'); // refresh stock counts
+                    // Draft rows are gone; keep persisted-item selections (state survives renders).
+                    [...selUnits.keys()].filter(k => k.startsWith('d')).forEach(k => selUnits.delete(k));
+                    saveSelection();
+                    pickerGroups = await getJson('/Orders/ProductPicker');
                     renderAll();
+                    showToast('Sipariş kaydedildi.');
                 } else {
                     await postJson('/Orders/SaveClosedEdit', {
                         orderId: order.id,
                         addItems: draft.map(d => ({ productId: d.productId, quantity: d.quantity })),
-                        cancelItemIds: draftCancelIds,
-                        removePaymentIds: removePaymentIds,
+                        cancelItems: draftCancels,
+                        removePayments: removePayments,
                         changePaymentMethods: Object.entries(changeMethods)
                             .map(([paymentId, paymentMethodId]) => ({ paymentId: parseInt(paymentId, 10), paymentMethodId })),
-                        addPayments: addPayments.map(a => ({ paymentMethodId: a.methodId, amount: a.amount }))
+                        // FIXED: Pass allocations mapped out directly from the collection
+                        addPayments: addPayments.map(a => ({
+                            paymentMethodId: a.methodId,
+                            amount: a.amount,
+                            allocations: a.allocations || []
+                        }))
                     });
+                    clearSelectionStorage();   // correction saved — the modal closes for good
                     bsModal.hide();
+                    showToast('Düzeltme kaydedildi.');
                 }
                 if (onChanged) onChanged();
             } catch (e) {
-                alert(e.message || 'Kaydedilemedi.');
+                showToast(e.message || 'Kaydedilemedi.', 'error');
             }
         });
 
@@ -582,27 +649,55 @@ const OrderModal = (function () {
         });
 
         el('omAddPaymentBtn').addEventListener('click', async () => {
-            const amount = parseFloat(el('omPaymentAmount').value);
-            if (!amount || amount <= 0) { alert('Geçerli bir tutar girin.'); return; }
-            if (!selectedMethodId) { alert('Ödeme yöntemi seçin.'); return; }
+            const raw = parseFloat(el('omPaymentAmount').value);
+            if (!raw || raw <= 0) { showToast('Geçerli bir değer girin.', 'warning'); return; }
+            const m = selectedMethod();
+            if (!m) { showToast('Ödeme yöntemi seçin.', 'warning'); return; }
+
+            // Discount percent mode: %X of the selected items' sum, or of the
+            // remaining total when nothing is selected.
+            let amount = raw;
+            if (m.isSystem && discountMode === 'percent') {
+                const t = effectiveTotals();
+                const base = selectionSum() > 0
+                    ? selectionSum()
+                    : (mode === 'live' ? (order ? order.remainingAmount : 0) : t.total - t.paid);
+                amount = Math.round(base * raw) / 100;
+                if (amount <= 0) { showToast('Yüzde hesabı 0 tutar üretti.', 'warning'); return; }
+            }
+
+            // Mode (a) vs (b), §5.3: allocations are sent ONLY when the payment amount
+            // equals the selection sum. Any other amount (manually typed, %-discount…)
+            // is a plain amount-based payment — no allocations, no PaidQuantity change.
+            // The DB is touched exclusively here, in the "Ödeme Al" flow; selecting
+            // units never calls the server.
+            const allocations = Math.abs(selectionSum() - amount) < 0.005 ? selectedAllocations() : [];
 
             if (mode === 'live') {
-                if (!order) { alert('Önce siparişi kaydedin.'); return; }
+                if (!order) { showToast('Önce siparişi kaydedin.', 'warning'); return; }
                 try {
                     order = await postJson('/Orders/AddPayment', {
-                        orderId: order.id, paymentMethodId: selectedMethodId, amount
+                        orderId: order.id,
+                        paymentMethodId: m.id,
+                        amount,
+                        allocations
                     });
                     el('omPaymentAmount').value = '';
-                    selectedItems = new Set();
+                    selUnits = new Map();
                     renderAll();
                     if (onChanged) onChanged();
-                } catch (e) { alert(e.message); }
+                } catch (e) { showToast(e.message, 'error'); }
             } else {
-                const m = paymentMethods.find(x => x.id === selectedMethodId);
-                addPayments.push({ methodId: selectedMethodId, amount, methodName: m ? m.name : '' });
+                addPayments.push({
+                    methodId: m.id,
+                    amount,
+                    methodName: m.name,
+                    allocations
+                });
                 el('omPaymentAmount').value = '';
-                selectedItems = new Set();
-                renderItems(); renderSummary(); renderPayments(); renderTotals();
+                selUnits = new Map();
+                refreshTables();
+                renderPayments();
             }
         });
 
@@ -613,21 +708,23 @@ const OrderModal = (function () {
                     orderId: order.id, name: el('omOrderName').value.trim() || null
                 });
                 renderAll();
-            } catch (e) { alert(e.message); }
+                if (onChanged) onChanged();   // floor plan shows the order name on the table
+            } catch (e) { showToast(e.message, 'error'); }
         });
 
         el('omCloseOrderBtn').addEventListener('click', async () => {
             if (!order || mode !== 'live') return;
-            if (!confirm('Siparişi kapatmak istediğinize emin misiniz?')) return;
+            if (!await confirmDialog('Siparişi kapatmak istediğinize emin misiniz?', 'Siparişi Kapat')) return;
             try {
                 await postJson('/Orders/Close', { orderId: order.id });
+                clearSelectionStorage();   // order closed — selection key is gone for good
                 bsModal.hide();
+                showToast('Sipariş kapatıldı.');
                 if (onChanged) onChanged();
-            } catch (e) { alert(e.message); }
+            } catch (e) { showToast(e.message, 'error'); }
         });
 
         el('orderModal').addEventListener('hidden.bs.modal', () => {
-            // Drafts are discarded — nothing was written unless Kaydet was pressed.
             resetState();
             if (onChanged) onChanged();
         });

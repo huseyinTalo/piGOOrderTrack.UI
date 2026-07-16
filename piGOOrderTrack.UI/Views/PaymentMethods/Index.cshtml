@@ -24,7 +24,7 @@
                 <td class="text-end">
                     <a asp-action="Edit" asp-route-id="@paymentMethod.Id" class="btn btn-sm btn-outline-secondary">Düzenle</a>
                     <form asp-action="Delete" asp-route-id="@paymentMethod.Id" method="post" class="d-inline"
-                          onsubmit="return confirm('Bu ödeme yöntemini silmek istediğinize emin misiniz?');">
+                          data-confirm="Bu ödeme yöntemini silmek istediğinize emin misiniz?">
                         <button type="submit" class="btn btn-sm btn-outline-danger">Sil</button>
                     </form>
                 </td>

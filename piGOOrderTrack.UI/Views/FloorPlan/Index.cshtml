@@ -86,6 +86,12 @@
     text-align: center;
 }
 .plan-table:active { cursor: grabbing; }
+.plan-table .label {
+    max-width: 92%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .plan-table.selected {
     outline: 3px solid #0d6efd;
     outline-offset: 2px;
@@ -328,7 +334,11 @@ function renderTable(t) {
     el.style.height = t.height + 'px';
     el.style.borderRadius = isCircle ? '50%' : '6px';
     el.style.background = isCircle ? '#cfe2ff' : '#e9ecef';
-    el.querySelector('.label').textContent = t.name + (t.seats ? ` (${t.seats})` : '');
+    const labelEl = el.querySelector('.label');
+    const labelText = t.name + (t.seats ? ` (${t.seats})` : '');
+    labelEl.textContent = labelText;
+    labelEl.title = labelText;   // full name on hover when ellipsized
+    labelEl.style.fontSize = tableLabelFont(t.width, t.height, t.name) + 'px';
     el.querySelector('.resize-handle').style.display = isCircle ? 'none' : '';
     el.classList.toggle('selected', t.id === selectedId);
 
@@ -377,14 +387,15 @@ function attachInteract(el) {
                     const s = regionScale(t.regionId);
                     const dw = (event.dx ?? 0) / s;
                     const dh = (event.dy ?? 0) / s;
-                    t.width = Math.round(Math.max(40, snap(event.target.offsetWidth + dw)));
-                    t.height = Math.round(Math.max(40, snap(event.target.offsetHeight + dh)));
+                    // Minimum table size: 130×90 (also enforced by restrictSize below)
+                    t.width = Math.round(Math.max(130, snap(event.target.offsetWidth + dw)));
+                    t.height = Math.round(Math.max(90, snap(event.target.offsetHeight + dh)));
                     event.target.style.width = t.width + 'px';
                     event.target.style.height = t.height + 'px';
                     updateSeatDots(event.target, t);
                 }
             },
-            modifiers: [interact.modifiers.restrictSize({ min: { width: 40, height: 40 } })]
+            modifiers: [interact.modifiers.restrictSize({ min: { width: 130, height: 90 } })]
         });
 }
 
@@ -428,7 +439,7 @@ async function promptRenameRegion(id) {
         renderRegionCard(region);
         renderRegionTabs();
     } catch (e) {
-        alert(e.message || 'Yeniden adlandırılamadı.');
+        showToast(e.message || 'Yeniden adlandırılamadı.', 'error');
     }
 }
 
@@ -437,19 +448,19 @@ async function promptResizeRegion(id) {
     if (!region) return;
     const w = parseFloat(prompt('Yeni genişlik (px):', region.gridWidth));
     const h = parseFloat(prompt('Yeni yükseklik (px):', region.gridHeight));
-    if (!w || !h || w < 200 || h < 150) { alert('Geçersiz boyut (min 200×150).'); return; }
+    if (!w || !h || w < 200 || h < 150) { showToast('Geçersiz boyut (min 200×150).', 'warning'); return; }
     try {
         await postJson('/FloorPlan/ResizeRegion', { regionId: id, gridWidth: w, gridHeight: h });
         region.gridWidth = w;
         region.gridHeight = h;
         renderRegionCard(region);
     } catch (e) {
-        alert(e.message || 'Boyutlandırılamadı.');
+        showToast(e.message || 'Boyutlandırılamadı.', 'error');
     }
 }
 
 async function deleteRegion(id) {
-    if (!confirm('Bu bölgeyi silmek istediğinize emin misiniz? Bölgedeki tüm masaların önce silinmesi gerekir.')) return;
+    if (!await confirmDialog('Bu bölgeyi silmek istediğinize emin misiniz? Bölgedeki tüm masaların önce silinmesi gerekir.', 'Bölge Silme')) return;
     try {
         await postJson('/FloorPlan/DeleteRegion', { regionId: id });
         regions = regions.filter(r => r.id !== id);
@@ -457,7 +468,7 @@ async function deleteRegion(id) {
         if (card) card.remove();
         renderRegionTabs();
     } catch (e) {
-        alert(e.message || 'Bölge silinemedi.');
+        showToast(e.message || 'Bölge silinemedi.', 'error');
     }
 }
 
@@ -472,18 +483,18 @@ async function addTableToRegion(regionId, card) {
     const shape = parseInt(shapeInput.value, 10);
     const seats = parseInt(seatsInput.value, 10) || null;
 
-    if (!name) { alert('Masa adı zorunludur.'); return; }
+    if (!name) { showToast('Masa adı zorunludur.', 'warning'); return; }
 
     try {
         const t = await postJson('/FloorPlan/CreateTable', {
-            name, regionId, posX: 10, posY: 10, width: 80, height: 80, shape, seats
+            name, regionId, posX: 10, posY: 10, width: 160, height: 110, shape, seats
         });
         tables.push(t);
         renderTable(t);
         nameInput.value = '';
         seatsInput.value = '';
     } catch (e) {
-        alert(e.message || 'Masa eklenemedi.');
+        showToast(e.message || 'Masa eklenemedi.', 'error');
     }
 }
 
@@ -509,7 +520,7 @@ document.getElementById('applyEditBtn').addEventListener('click', () => {
 
 document.getElementById('deleteTableBtn').addEventListener('click', async () => {
     const id = parseInt(document.getElementById('editTableId').value, 10);
-    if (!confirm('Bu masayı silmek istediğinize emin misiniz?')) return;
+    if (!await confirmDialog('Bu masayı silmek istediğinize emin misiniz?', 'Masa Silme')) return;
     try {
         await postJson('/FloorPlan/DeleteTable', { tableId: id });
         tables = tables.filter(t => t.id !== id);
@@ -518,7 +529,7 @@ document.getElementById('deleteTableBtn').addEventListener('click', async () => 
         document.getElementById('editPanel').style.display = 'none';
         selectedId = null;
     } catch (e) {
-        alert(e.message || 'Silinemedi.');
+        showToast(e.message || 'Silinemedi.', 'error');
     }
 });
 
@@ -537,7 +548,7 @@ document.getElementById('addRegionBtn').addEventListener('click', async () => {
     const name = document.getElementById('newRegionName').value.trim();
     const gridWidth = parseFloat(document.getElementById('newRegionWidth').value) || 600;
     const gridHeight = parseFloat(document.getElementById('newRegionHeight').value) || 400;
-    if (!name) { alert('Bölge adı zorunludur.'); return; }
+    if (!name) { showToast('Bölge adı zorunludur.', 'warning'); return; }
     try {
         const r = await postJson('/FloorPlan/CreateRegion', { name, gridWidth, gridHeight });
         regions.push(r);
@@ -546,7 +557,7 @@ document.getElementById('addRegionBtn').addEventListener('click', async () => {
         renderRegionTabs();
         document.getElementById('newRegionName').value = '';
     } catch (e) {
-        alert(e.message || 'Bölge eklenemedi.');
+        showToast(e.message || 'Bölge eklenemedi.', 'error');
     }
 });
 
@@ -566,9 +577,9 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     }));
     try {
         await postJson('/FloorPlan/SaveLayout', payload);
-        alert('Plan kaydedildi.');
+        showToast('Plan kaydedildi.');
     } catch (e) {
-        alert(e.message || 'Kaydedilemedi.');
+        showToast(e.message || 'Kaydedilemedi.', 'error');
     }
 });
 

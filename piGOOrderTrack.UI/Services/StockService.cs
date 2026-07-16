@@ -8,9 +8,12 @@ public class StockService : IStockService
 {
     private readonly ApplicationDbContext _db;
 
-    public StockService(ApplicationDbContext db)
+    private readonly IClock _clock;
+
+    public StockService(ApplicationDbContext db, IClock clock)
     {
         _db = db;
+        _clock = clock;
     }
 
     public async Task SetInitialStockAsync(int productId, int quantity)
@@ -29,7 +32,7 @@ public class StockService : IStockService
             ChangeQuantity = quantity,
             Reason = StockReason.InitialStock,
             ResultingStock = quantity,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = _clock.Now
         });
 
         await _db.SaveChangesAsync();
@@ -58,7 +61,7 @@ public class StockService : IStockService
             Reason = StockReason.ManualAdjustment,
             ResultingStock = newStock,
             Note = note,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = _clock.Now
         });
 
         await _db.SaveChangesAsync();

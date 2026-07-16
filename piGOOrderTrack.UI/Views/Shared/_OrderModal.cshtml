@@ -14,39 +14,45 @@
             </div>
             <div class="modal-body">
                 <div class="row g-3">
-                    <div class="col-lg-7">
+                    <!-- LEFT: product picker (category cards + product cards, SAME size) -->
+                    <div class="col-lg-6">
                         <div class="d-flex align-items-center gap-2 mb-2" id="omNameRow">
                             <input id="omOrderName" class="form-control form-control-sm" placeholder="Sipariş adı (opsiyonel)" style="max-width:260px;" />
                             <button id="omSaveNameBtn" class="btn btn-sm btn-outline-secondary" style="display:none;">Adı Kaydet</button>
                         </div>
 
-                        <!-- a) Product picker: category tabs, "★ Favoriler" is the default tab -->
+                        <!-- a) Product picker: category CARDS (same size as product cards), "★ Favoriler" default -->
                         <div id="omPickerSection">
-                            <ul class="nav nav-tabs small" id="omCatTabs"></ul>
-                            <div id="omCatPanes" class="border border-top-0 rounded-bottom p-2 mb-3" style="max-height:280px; overflow-y:auto;"></div>
+                            <div id="omCatTabs" class="d-flex flex-wrap gap-2 mb-2"></div>
+                            <div id="omCatPanes" class="border rounded p-2 mb-3" style="max-height:340px; overflow-y:auto;"></div>
                         </div>
-
-                        <!-- b) Order items (interactive): one row per item; rows selectable to fill
-                             the payment amount (convenience only — no item↔payment link is stored);
-                             per-item cancel lives here (§5.6). -->
-                        <h6 class="d-flex align-items-center">Sipariş Kalemleri
-                            <small class="text-muted ms-2 fw-normal">satıra dokun → tutarı ödemeye ekle</small>
-                        </h6>
-                        <div id="omItems" class="list-group mb-2"></div>
-                        <div class="d-flex align-items-center gap-2 mb-3">
-                            <span class="text-muted small" id="omDraftInfo" style="display:none;">
-                                Taslak: <strong id="omDraftTotal">0,00 ₺</strong> (kaydedilmedi)
-                            </span>
-                            <button id="omSaveBtn" class="btn btn-sm btn-primary ms-auto" disabled>Kaydet</button>
-                        </div>
-
-                        <!-- c) Order summary (READ-ONLY, additional section): same items grouped by
-                             product ("Çay ×3 — 90 ₺"). No selection, no cancel, no interaction. -->
-                        <h6>Sipariş Özeti <small class="text-muted fw-normal">(salt-okunur)</small></h6>
-                        <div id="omSummary" class="list-group mb-3"></div>
                     </div>
 
-                    <div class="col-lg-5">
+                    <!-- RIGHT: order items on TOP, payment at the BOTTOM -->
+                    <div class="col-lg-6">
+                        <!-- b) ORDER ITEMS (interactive): one row per item, aligned columns.
+                             Persistent selected/remaining counter (remaining = Quantity - PaidQuantity,
+                             server data). Clicking adds ONE unit; past the remaining count resets to 0.
+                             Remaining 0 = struck-through; payment deletion refunds and un-strikes.
+                             Cancelled items are REMOVED; per-item cancel (§5.6, reason) lives here. -->
+                        <h6 class="d-flex align-items-center">Sipariş Kalemleri
+                            <small class="text-muted ms-2 fw-normal">satıra her dokunuş 1 adet ekler</small>
+                        </h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-2">
+                                <thead>
+                                    <tr>
+                                        <th>Ürün</th>
+                                        <th class="text-end" style="width:70px;">Adet</th>
+                                        <th class="text-end" style="width:100px;">Birim Fiyat</th>
+                                        <th class="text-end" style="width:110px;">Satır Tutarı</th>
+                                        <th class="text-end" style="width:120px;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="omItemsBody"></tbody>
+                            </table>
+                        </div>
+
                         <div class="card mb-3">
                             <div class="card-body py-2">
                                 <dl class="row mb-0">
@@ -57,12 +63,16 @@
                             </div>
                         </div>
 
-                        <!-- c) Payment: method cards + amount + "pay all" -->
+                        <!-- d) Payment: method cards + amount (₺ or % for İndirim) + "pay all" -->
                         <div id="omPaymentsSection">
                             <h6>Ödeme</h6>
                             <div id="omMethodCards" class="d-flex flex-wrap gap-2 mb-2"></div>
-                            <div class="d-flex gap-1 mb-2">
-                                <input id="omPaymentAmount" type="number" step="0.01" min="0.01" class="form-control form-control-sm" placeholder="Tutar" style="max-width:130px;" />
+                            <div class="d-flex gap-1 mb-2 flex-wrap">
+                                <input id="omPaymentAmount" type="number" step="0.01" min="0.01" class="form-control form-control-sm" placeholder="Tutar" style="max-width:120px;" />
+                                <div class="btn-group btn-group-sm" id="omDiscountModeGroup" style="display:none;">
+                                    <button type="button" class="btn btn-outline-secondary active" id="omModeAmount">₺</button>
+                                    <button type="button" class="btn btn-outline-secondary" id="omModePercent">%</button>
+                                </div>
                                 <button id="omPayAllBtn" class="btn btn-sm btn-outline-secondary">Tamamını Öde</button>
                                 <button id="omAddPaymentBtn" class="btn btn-sm btn-outline-primary">Ödeme Ekle</button>
                             </div>
@@ -83,30 +93,53 @@
                     </div>
                 </div>
             </div>
+            <div class="modal-footer d-block py-2">
+                <div class="d-flex align-items-center mb-1">
+                    <span class="text-muted small" id="omDraftInfo" style="display:none;">
+                        Taslak: <strong id="omDraftTotal">0,00 ₺</strong> (kaydedilmedi)
+                    </span>
+                </div>
+                <button id="omSaveBtn" class="btn btn-primary w-100 m-0" disabled>Kaydet</button>
+            </div>
         </div>
     </div>
 </div>
 
 <style>
-#omCatTabs .nav-link { padding: .25rem .6rem; }
-.product-card {
+/* Category cards and product cards share the SAME box size (§ order-modal layout). */
+.product-card, .cat-card {
     border: 1px solid #dee2e6;
     border-radius: .5rem;
     padding: .4rem .6rem;
-    min-width: 105px;
+    width: 118px;
+    min-height: 58px;
     cursor: pointer;
     user-select: none;
     background: #fff;
     text-align: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
 }
-.product-card:hover { background: #e7f1ff; border-color: #0d6efd; }
-.product-card .p-name { font-weight: 600; font-size: .8rem; }
-.product-card .p-price { font-size: .75rem; color: #6c757d; }
+.product-card:hover { filter: brightness(0.95); border-color: #0d6efd; }
+.product-card .p-name,
+.cat-card .c-name {
+    font-weight: 600;
+    font-size: .85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.product-card .p-price { font-size: .75rem; opacity: .8; }
 .product-card .p-stock { font-size: .7rem; color: #dc3545; }
-.item-row { cursor: pointer; user-select: none; }
-.item-row.selected { background: #cfe2ff; }
-.item-row .badge-draft, .summary-row .badge-draft { font-size: .65rem; }
-.summary-row { background: #f8f9fa; }   /* read-only look */
+.cat-card:hover { filter: brightness(0.95); }
+.cat-card.active { outline: 3px solid #0d6efd; outline-offset: 1px; }
+tr.item-row { cursor: pointer; user-select: none; }
+tr.item-row.selected > td { background: #cfe2ff; }
+tr.item-row.paid-struck > td { text-decoration: line-through; color: #6c757d; }
+.badge-draft { font-size: .65rem; }
+.sel-badge { font-size: .65rem; }
 .pay-method-card {
     border: 1px solid #dee2e6;
     border-radius: .5rem;
@@ -118,4 +151,5 @@
     background: #fff;
 }
 .pay-method-card.selected { background: #0d6efd; border-color: #0d6efd; color: #fff; }
+.pay-method-card.discount { border-style: dashed; }
 </style>

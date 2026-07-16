@@ -9,9 +9,12 @@ public class PaymentMethodService : IPaymentMethodService
 {
     private readonly ApplicationDbContext _db;
 
-    public PaymentMethodService(ApplicationDbContext db)
+    private readonly IClock _clock;
+
+    public PaymentMethodService(ApplicationDbContext db, IClock clock)
     {
         _db = db;
+        _clock = clock;
     }
 
     public async Task<List<PaymentMethodViewModel>> GetAllAsync()
@@ -37,13 +40,13 @@ public class PaymentMethodService : IPaymentMethodService
         return await _db.PaymentMethods
             .AsNoTracking()
             .OrderBy(pm => pm.Name)
-            .Select(pm => new PaymentMethodOptionViewModel { Id = pm.Id, Name = pm.Name })
+            .Select(pm => new PaymentMethodOptionViewModel { Id = pm.Id, Name = pm.Name, IsSystem = pm.IsSystem })
             .ToListAsync();
     }
 
     public async Task CreateAsync(PaymentMethodFormViewModel model)
     {
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
         var paymentMethod = new PaymentMethod
         {
             Name = model.Name.Trim(),
@@ -64,7 +67,7 @@ public class PaymentMethodService : IPaymentMethodService
         }
 
         paymentMethod.Name = model.Name.Trim();
-        paymentMethod.UpdatedAt = DateTime.UtcNow;
+        paymentMethod.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -77,8 +80,13 @@ public class PaymentMethodService : IPaymentMethodService
             return false;
         }
 
+        if (paymentMethod.IsSystem)
+        {
+            return false;   // system methods ("İndirim") cannot be deleted
+        }
+
         paymentMethod.IsDeleted = true;
-        paymentMethod.UpdatedAt = DateTime.UtcNow;
+        paymentMethod.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }

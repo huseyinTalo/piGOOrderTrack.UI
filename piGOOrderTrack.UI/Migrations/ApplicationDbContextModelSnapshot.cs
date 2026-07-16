@@ -228,8 +228,14 @@ namespace piGOOrderTrack.UI.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Color")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -294,6 +300,9 @@ namespace piGOOrderTrack.UI.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CancelReason")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime?>("CancelledAt")
                         .HasColumnType("datetime2");
 
@@ -301,6 +310,9 @@ namespace piGOOrderTrack.UI.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PaidQuantity")
                         .HasColumnType("int");
 
                     b.Property<int>("ProductId")
@@ -339,6 +351,15 @@ namespace piGOOrderTrack.UI.Migrations
                     b.Property<decimal>("Amount")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("DeleteReason")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
                     b.Property<int>("OrderId")
                         .HasColumnType("int");
 
@@ -359,6 +380,32 @@ namespace piGOOrderTrack.UI.Migrations
                     b.ToTable("Payments");
                 });
 
+            modelBuilder.Entity("piGOOrderTrack.UI.Models.Entities.PaymentAllocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("OrderItemId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderItemId");
+
+                    b.HasIndex("PaymentId");
+
+                    b.ToTable("PaymentAllocations");
+                });
+
             modelBuilder.Entity("piGOOrderTrack.UI.Models.Entities.PaymentMethod", b =>
                 {
                     b.Property<int>("Id")
@@ -371,6 +418,9 @@ namespace piGOOrderTrack.UI.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSystem")
                         .HasColumnType("bit");
 
                     b.Property<string>("Name")
@@ -396,8 +446,14 @@ namespace piGOOrderTrack.UI.Migrations
                     b.Property<int>("CategoryId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Color")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -520,7 +576,7 @@ namespace piGOOrderTrack.UI.Migrations
                     b.Property<double>("Height")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("float")
-                        .HasDefaultValue(80.0);
+                        .HasDefaultValue(110.0);
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -561,7 +617,7 @@ namespace piGOOrderTrack.UI.Migrations
                     b.Property<double>("Width")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("float")
-                        .HasDefaultValue(80.0);
+                        .HasDefaultValue(160.0);
 
                     b.HasKey("Id");
 
@@ -677,6 +733,25 @@ namespace piGOOrderTrack.UI.Migrations
                     b.Navigation("PaymentMethod");
                 });
 
+            modelBuilder.Entity("piGOOrderTrack.UI.Models.Entities.PaymentAllocation", b =>
+                {
+                    b.HasOne("piGOOrderTrack.UI.Models.Entities.OrderItem", "OrderItem")
+                        .WithMany("Allocations")
+                        .HasForeignKey("OrderItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("piGOOrderTrack.UI.Models.Entities.Payment", "Payment")
+                        .WithMany("Allocations")
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OrderItem");
+
+                    b.Navigation("Payment");
+                });
+
             modelBuilder.Entity("piGOOrderTrack.UI.Models.Entities.Product", b =>
                 {
                     b.HasOne("piGOOrderTrack.UI.Models.Entities.Category", "Category")
@@ -727,6 +802,16 @@ namespace piGOOrderTrack.UI.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("Payments");
+                });
+
+            modelBuilder.Entity("piGOOrderTrack.UI.Models.Entities.OrderItem", b =>
+                {
+                    b.Navigation("Allocations");
+                });
+
+            modelBuilder.Entity("piGOOrderTrack.UI.Models.Entities.Payment", b =>
+                {
+                    b.Navigation("Allocations");
                 });
 
             modelBuilder.Entity("piGOOrderTrack.UI.Models.Entities.PaymentMethod", b =>

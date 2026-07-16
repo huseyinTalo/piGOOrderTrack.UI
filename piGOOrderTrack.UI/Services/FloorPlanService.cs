@@ -1,7 +1,13 @@
+using DocumentFormat.OpenXml.Bibliography;
+using DocumentFormat.OpenXml.Spreadsheet;
+using DocumentFormat.OpenXml.Vml;
+using DocumentFormat.OpenXml.Wordprocessing;
 using Microsoft.EntityFrameworkCore;
+using piGOOrderTrack.UI.Controllers;
 using piGOOrderTrack.UI.Data;
 using piGOOrderTrack.UI.Models.Entities;
 using piGOOrderTrack.UI.Models.ViewModels;
+using Table = piGOOrderTrack.UI.Models.Entities.Table;
 
 namespace piGOOrderTrack.UI.Services;
 
@@ -9,13 +15,19 @@ public class FloorPlanService : IFloorPlanService
 {
     private readonly ApplicationDbContext _db;
 
-    private const double DefaultTableSize = 80;
+    private const double DefaultTableWidth = 160;
+    private const double DefaultTableHeight = 110;
+    private const double MinTableWidth = 130;
+    private const double MinTableHeight = 90;
     private const double DefaultRegionWidth = 600;
     private const double DefaultRegionHeight = 400;
 
-    public FloorPlanService(ApplicationDbContext db)
+    private readonly IClock _clock;
+
+    public FloorPlanService(ApplicationDbContext db, IClock clock)
     {
         _db = db;
+        _clock = clock;
     }
 
     public async Task<FloorPlanDataDto> GetPlanAsync()
@@ -50,12 +62,56 @@ public class FloorPlanService : IFloorPlanService
                 Seats = t.Seats
             })
             .ToListAsync();
+        //TODO: this next commented section caused an error evaluate the solution : System.ArgumentException
 
+        //        HResult = 0x80070057
+
+        //Message = An item with the same key has already been added.Key: 2
+
+        //Source = System.Private.CoreLib
+
+        //StackTrace:
+
+        //        at System.ThrowHelper.ThrowAddingDuplicateWithKeyArgumentException[T](T key)
+
+        //at System.Collections.Generic.Dictionary2.TryInsert(TKey key, TValue value, InsertionBehavior behavior) at System.Collections.Generic.Dictionary2.Add(TKey key, TValue value)
+
+        //at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.< ToDictionaryAsync > d__1023.MoveNext() at Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.< ToDictionaryAsync > d__1023.MoveNext()
+
+        //at piGOOrderTrack.UI.Services.FloorPlanService.< GetPlanAsync > d__9.MoveNext() in C: \Users\79153\Desktop\True Path\GITHUB\piGO6\piGOOrderTrack.UI\piGOOrderTrack.UI\Services\FloorPlanService.cs:line 60
+
+        //at piGOOrderTrack.UI.Controllers.FloorPlanController.< Data > d__5.MoveNext() in C: \Users\79153\Desktop\True Path\GITHUB\piGO6\piGOOrderTrack.UI\piGOOrderTrack.UI\Controllers\FloorPlanController.cs:line 34
+
+        //at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.TaskOfIActionResultExecutor.< Execute > d__0.MoveNext()
+
+        //at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<< InvokeActionMethodAsync > g__Awaited | 12_0 > d.MoveNext()
+
+        //at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<< InvokeNextActionFilterAsync > g__Awaited | 10_0 > d.MoveNext() var occupancyMap = await _db.Orders
+
+        //    .AsNoTracking()
+
+        //    .Where(o => o.Status == OrderStatus.Open)
+
+        //    .Select(o => new { o.TableId, o.Id, o.OpenedAt, o.Name })
+
+        //    .ToDictionaryAsync(o => o.TableId, o => new { o.Id, o.OpenedAt, o.Name });
+
+        //error causing session begins
+        //var occupancyMap = await _db.Orders
+        //    .AsNoTracking()
+        //    .Where(o => o.Status == OrderStatus.Open)
+        //    .Select(o => new { o.TableId, o.Id, o.OpenedAt, o.Name })
+        //    .ToDictionaryAsync(o => o.TableId, o => new { o.Id, o.OpenedAt, o.Name });
+        //error causing session ends
+
+        //solution to error beginning
         var occupancyMap = await _db.Orders
-            .AsNoTracking()
-            .Where(o => o.Status == OrderStatus.Open)
-            .Select(o => new { o.TableId, o.Id, o.OpenedAt })
-            .ToDictionaryAsync(o => o.TableId, o => new { o.Id, o.OpenedAt });
+    .AsNoTracking()
+    .Where(o => o.Status == OrderStatus.Open)
+    .GroupBy(o => o.TableId)
+    .Select(g => g.OrderByDescending(o => o.OpenedAt).First()) // Get newest order per table
+    .ToDictionaryAsync(o => o.TableId, o => new { o.Id, o.OpenedAt, o.Name });
+        //solution to error end
 
         foreach (var t in tables)
         {
@@ -64,6 +120,7 @@ public class FloorPlanService : IFloorPlanService
                 t.IsOccupied = true;
                 t.OpenOrderId = open.Id;
                 t.OpenedAt = open.OpenedAt;
+                t.OpenOrderName = string.IsNullOrWhiteSpace(open.Name) ? null : open.Name;
             }
         }
 
@@ -98,12 +155,12 @@ public class FloorPlanService : IFloorPlanService
 
             table.PosX = Clamp(item.PosX, 0, Math.Max(0, gw - item.Width));
             table.PosY = Clamp(item.PosY, 0, Math.Max(0, gh - item.Height));
-            table.Width = Clamp(item.Width, 40, gw);
-            table.Height = Clamp(item.Height, 40, gh);
+            table.Width = Clamp(item.Width, MinTableWidth, gw);
+            table.Height = Clamp(item.Height, MinTableHeight, gh);
             table.Rotation = item.Rotation;
             table.Shape = item.Shape;
             table.Seats = item.Seats;
-            table.UpdatedAt = DateTime.UtcNow;
+            table.UpdatedAt = _clock.Now;
         }
 
         await _db.SaveChangesAsync();
@@ -111,15 +168,15 @@ public class FloorPlanService : IFloorPlanService
 
     public async Task<FloorPlanTableDto> CreateTableOnPlanAsync(CreateTableOnPlanDto dto)
     {
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
         var table = new Table
         {
             Name = dto.Name.Trim(),
             RegionId = dto.RegionId,
             PosX = dto.PosX,
             PosY = dto.PosY,
-            Width = dto.Width > 0 ? dto.Width : DefaultTableSize,
-            Height = dto.Height > 0 ? dto.Height : DefaultTableSize,
+            Width = Math.Max(MinTableWidth, dto.Width > 0 ? dto.Width : DefaultTableWidth),
+            Height = Math.Max(MinTableHeight, dto.Height > 0 ? dto.Height : DefaultTableHeight),
             Shape = dto.Shape,
             Seats = dto.Seats,
             CreatedAt = now,
@@ -156,7 +213,7 @@ public class FloorPlanService : IFloorPlanService
         if (table is null) return false;
 
         table.IsDeleted = true;
-        table.UpdatedAt = DateTime.UtcNow;
+        table.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -165,7 +222,7 @@ public class FloorPlanService : IFloorPlanService
 
     public async Task<FloorPlanRegionDto> CreateRegionAsync(CreateRegionDto dto)
     {
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
         var region = new Region
         {
             Name = dto.Name.Trim(),
@@ -193,7 +250,7 @@ public class FloorPlanService : IFloorPlanService
         if (region is null) return false;
 
         region.Name = name.Trim();
-        region.UpdatedAt = DateTime.UtcNow;
+        region.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -205,7 +262,7 @@ public class FloorPlanService : IFloorPlanService
 
         region.GridWidth = Math.Max(200, gridWidth);
         region.GridHeight = Math.Max(150, gridHeight);
-        region.UpdatedAt = DateTime.UtcNow;
+        region.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -220,7 +277,7 @@ public class FloorPlanService : IFloorPlanService
         if (region is null) return false;
 
         region.IsDeleted = true;
-        region.UpdatedAt = DateTime.UtcNow;
+        region.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }

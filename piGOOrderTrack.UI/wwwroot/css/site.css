@@ -269,3 +269,37 @@ a {
 hr {
     border-color: var(--pg-border);
 }
+
+/* ---------- Drag-to-sort (makeSortable in site.js) ---------- */
+.drag-handle {
+    cursor: grab;
+    color: #adb5bd;
+    user-select: none;
+    touch-action: none; /* required: pointermove must not become a scroll on touch */
+    font-size: 1.1rem;
+    padding: .25rem .5rem;
+    display: inline-block;
+}
+
+.drag-handle:active {
+    cursor: grabbing;
+}
+
+/* The original row during a drag = the drop-position placeholder. */
+tr.drag-placeholder > td {
+    background: #e9f2ff !important;
+    border-top: 2px dashed #0d6efd;
+    border-bottom: 2px dashed #0d6efd;
+    opacity: .55;
+}
+
+/* Floating clone that follows the pointer. */
+table.drag-ghost {
+    position: fixed;
+    z-index: 2000;
+    pointer-events: none;
+    opacity: .9;
+    box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .25);
+    background: #fff;
+    margin: 0;
+}

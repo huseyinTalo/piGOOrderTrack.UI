@@ -9,9 +9,12 @@ public class TableService : ITableService
 {
     private readonly ApplicationDbContext _db;
 
-    public TableService(ApplicationDbContext db)
+    private readonly IClock _clock;
+
+    public TableService(ApplicationDbContext db, IClock clock)
     {
         _db = db;
+        _clock = clock;
     }
 
     public async Task<List<TableListItemViewModel>> GetAllAsync()
@@ -61,7 +64,7 @@ public class TableService : ITableService
 
     public async Task CreateAsync(TableFormViewModel model)
     {
-        var now = DateTime.UtcNow;
+        var now = _clock.Now;
         var table = new Table
         {
             Name = model.Name.Trim(),
@@ -84,7 +87,7 @@ public class TableService : ITableService
 
         table.Name = model.Name.Trim();
         table.RegionId = model.RegionId;
-        table.UpdatedAt = DateTime.UtcNow;
+        table.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }
@@ -98,7 +101,7 @@ public class TableService : ITableService
         }
 
         table.IsDeleted = true;
-        table.UpdatedAt = DateTime.UtcNow;
+        table.UpdatedAt = _clock.Now;
         await _db.SaveChangesAsync();
         return true;
     }

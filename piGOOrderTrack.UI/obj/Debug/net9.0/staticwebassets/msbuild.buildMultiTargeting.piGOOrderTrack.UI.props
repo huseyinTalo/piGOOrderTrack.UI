@@ -1,3 +1,0 @@
-﻿<Project>
-  <Import Project="..\build\piGOOrderTrack.UI.props" />
-</Project>

@@ -9,32 +9,14 @@ public class OrdersController : Controller
     private readonly IOrderService _orderService;
     private readonly ITableService _tableService;
     private readonly IPaymentMethodService _paymentMethodService;
+    private readonly IClock _clock;
 
-    public OrdersController(IOrderService orderService, ITableService tableService, IPaymentMethodService paymentMethodService)
+    public OrdersController(IOrderService orderService, ITableService tableService, IPaymentMethodService paymentMethodService, IClock clock)
     {
         _orderService = orderService;
         _tableService = tableService;
         _paymentMethodService = paymentMethodService;
-    }
-
-    public async Task<IActionResult> Board()
-    {
-        var board = await _orderService.GetTableBoardAsync();
-        return View(board);
-    }
-
-    public async Task<IActionResult> Screen(int tableId)
-    {
-        var table = (await _tableService.GetAllAsync()).FirstOrDefault(t => t.Id == tableId);
-        if (table is null)
-        {
-            return NotFound();
-        }
-
-        ViewBag.TableId = tableId;
-        ViewBag.TableName = table.Name;
-        ViewBag.TableSeats = table.Seats;
-        return View();
+        _clock = clock;
     }
 
     [HttpGet]
@@ -105,7 +87,7 @@ public class OrdersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CancelItem([FromBody] CancelItemRequest request)
     {
-        var result = await _orderService.CancelItemAsync(request.OrderItemId);
+        var result = await _orderService.CancelItemAsync(request.OrderItemId, request.Reason);
         return ResultToJson(result);
     }
 
@@ -113,7 +95,7 @@ public class OrdersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddPayment([FromBody] AddPaymentRequest request)
     {
-        var result = await _orderService.AddPaymentAsync(request.OrderId, request.PaymentMethodId, request.Amount);
+        var result = await _orderService.AddPaymentAsync(request.OrderId, request.PaymentMethodId, request.Amount, request.Allocations);
         return ResultToJson(result);
     }
 
@@ -121,7 +103,7 @@ public class OrdersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> RemovePayment([FromBody] RemovePaymentRequest request)
     {
-        var result = await _orderService.RemovePaymentAsync(request.PaymentId);
+        var result = await _orderService.RemovePaymentAsync(request.PaymentId, request.Reason);
         return ResultToJson(result);
     }
 
@@ -146,8 +128,10 @@ public class OrdersController : Controller
     [HttpGet]
     public async Task<IActionResult> ClosedList(DateTime? from, DateTime? to)
     {
-        var fromValue = from is null ? DateTime.UtcNow.AddDays(-7) : BusinessDay.ToUtc(from.Value);
-        var toValue = to is null ? DateTime.UtcNow : BusinessDay.ToUtc(to.Value);
+        // Local-time policy: inputs and stored values share the same (local) base.
+        // The picker's end hour is inclusive → widen by one hour for the half-open query.
+        var fromValue = from ?? _clock.Now.AddDays(-7);
+        var toValue = to?.AddHours(1) ?? _clock.Now;
         var orders = await _orderService.GetClosedOrdersAsync(fromValue, toValue);
         return Json(orders);
     }

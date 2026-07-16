@@ -8,15 +8,17 @@ namespace piGOOrderTrack.UI.Controllers;
 public class DashboardController : Controller
 {
     private readonly IStatisticsService _statisticsService;
+    private readonly IClock _clock;
 
-    public DashboardController(IStatisticsService statisticsService)
+    public DashboardController(IStatisticsService statisticsService, IClock clock)
     {
         _statisticsService = statisticsService;
+        _clock = clock;
     }
 
     public IActionResult Index() => View();
 
-    /// <summary>Card summary. from/to are LOCAL date-times ("yyyy-MM-ddTHH:mm"); default = current business day (06:00 → 03:00).</summary>
+    /// <summary>Card summary. from/to are LOCAL date-times ("yyyy-MM-ddTHH:mm", end hour inclusive); default = today (calendar day).</summary>
     [HttpGet]
     public async Task<IActionResult> Summary(DateTime? from, DateTime? to)
     {
@@ -35,22 +37,33 @@ public class DashboardController : Controller
     }
 
     [HttpGet]
+    public async Task<IActionResult> CancelledItems(DateTime? from, DateTime? to)
+    {
+        var (fromUtc, toUtc) = ResolveWindow(from, to);
+        return Json(await _statisticsService.GetCancelledItemsAsync(fromUtc, toUtc));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> DeletedPayments(DateTime? from, DateTime? to)
+    {
+        var (fromUtc, toUtc) = ResolveWindow(from, to);
+        return Json(await _statisticsService.GetDeletedPaymentsAsync(fromUtc, toUtc));
+    }
+
+    [HttpGet]
     public async Task<IActionResult> Categories()
     {
         return Json(await _statisticsService.GetCategoryOptionsAsync());
     }
 
-    private static (DateTime FromUtc, DateTime ToUtc) ResolveWindow(DateTime? from, DateTime? to)
+    // Local-time policy: filter inputs and stored timestamps share the same (local) base.
+    // The picker sends an INCLUSIVE end hour (e.g. 23:00 means "through 23:59"), so the
+    // half-open query window ends one hour later. Missing bounds fall back to today
+    // (business day == calendar day).
+    private (DateTime From, DateTime To) ResolveWindow(DateTime? from, DateTime? to)
     {
-        if (from is null && to is null)
-        {
-            return BusinessDay.CurrentWindow();
-        }
-
-        var current = BusinessDay.CurrentWindow();
-        var fromUtc = from is null ? current.FromUtc : BusinessDay.ToUtc(from.Value);
-        var toUtc = to is null ? current.ToUtc : BusinessDay.ToUtc(to.Value);
-        return (fromUtc, toUtc);
+        var current = BusinessDay.CurrentWindow(_clock.Now);
+        return (from ?? current.From, to?.AddHours(1) ?? current.To);
     }
 
     [HttpPost]
@@ -65,7 +78,7 @@ public class DashboardController : Controller
         workbook.SaveAs(stream);
         stream.Position = 0;
 
-        var fileName = $"rapor-{DateTime.Now:yyyyMMdd-HHmm}.xlsx";
+        var fileName = $"rapor-{_clock.Now:yyyyMMdd-HHmm}.xlsx";
         return File(stream.ToArray(),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             fileName);

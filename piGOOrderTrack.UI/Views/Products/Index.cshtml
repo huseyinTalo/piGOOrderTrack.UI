@@ -2,37 +2,69 @@
 
 @{
     ViewData["Title"] = "Ürünler";
+    var categories = Model
+        .GroupBy(p => new { p.CategoryId, p.CategoryName })
+        .Select(g => g.Key)
+        .OrderBy(c => c.CategoryName)
+        .ToList();
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3 mb-0">Ürünler</h1>
-    <a asp-action="Create" class="btn btn-primary">Yeni Ürün</a>
+    <div class="d-flex gap-2">
+        <select id="categoryFilter" class="form-select form-select-sm" style="width:auto;">
+            <option value="">Tüm kategoriler</option>
+            @foreach (var c in categories)
+            {
+                <option value="@c.CategoryId">@c.CategoryName</option>
+            }
+        </select>
+        <button type="button" id="saveOrderBtn" class="btn btn-success btn-sm" disabled>Sırayı Kaydet</button>
+        <a asp-action="Create" class="btn btn-primary btn-sm">Yeni Ürün</a>
+    </div>
 </div>
 
-<table class="table table-striped align-middle">
+<table class="table table-striped align-middle" id="productTable">
     <thead>
         <tr>
+            <th style="width:36px;"></th>
             <th style="width:44px;"></th>
-            <th>Ad</th>
+            <th class="sortable" data-key="order" role="button">Sıra <span class="sort-arrow"></span></th>
+            <th class="sortable" data-key="name" role="button">Ad <span class="sort-arrow"></span></th>
             <th>Kategori</th>
-            <th>Fiyat</th>
+            <th class="sortable" data-key="price" role="button">Fiyat <span class="sort-arrow"></span></th>
+            <th>Renk</th>
             <th>Stok</th>
             <th class="text-end">İşlemler</th>
         </tr>
     </thead>
-    <tbody>
+    <tbody id="productBody">
         @foreach (var product in Model)
         {
-            <tr>
+            <tr data-id="@product.Id" data-order="@product.DisplayOrder" data-name="@product.Name"
+                data-price="@product.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                data-category="@product.CategoryId">
+                <td><span class="drag-handle" title="Sürükleyerek sırala">⠿</span></td>
                 <td>
                     <button type="button" class="btn btn-sm btn-link p-0 star-toggle" data-id="@product.Id"
                             title="Favorilere ekle/çıkar" style="font-size:1.2rem; text-decoration:none; color:@(product.IsStarred ? "#ffc107" : "#adb5bd");">
                         @(product.IsStarred ? "★" : "☆")
                     </button>
                 </td>
+                <td class="order-cell">@product.DisplayOrder</td>
                 <td><a asp-action="Details" asp-route-id="@product.Id">@product.Name</a></td>
                 <td>@product.CategoryName</td>
                 <td>@product.Price.ToString("N2") ₺</td>
+                <td>
+                    @if (!string.IsNullOrEmpty(product.Color))
+                    {
+                        <span class="color-dot" style="background:@product.Color;"></span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">—</span>
+                    }
+                </td>
                 <td>
                     @if (product.TrackStock)
                     {
@@ -46,7 +78,7 @@
                 <td class="text-end">
                     <a asp-action="Edit" asp-route-id="@product.Id" class="btn btn-sm btn-outline-secondary">Düzenle</a>
                     <form asp-action="Delete" asp-route-id="@product.Id" method="post" class="d-inline"
-                          onsubmit="return confirm('Bu ürünü silmek istediğinize emin misiniz?');">
+                          data-confirm="Bu ürünü silmek istediğinize emin misiniz?">
                         <button type="submit" class="btn btn-sm btn-outline-danger">Sil</button>
                     </form>
                 </td>
@@ -55,24 +87,120 @@
         @if (Model.Count == 0)
         {
             <tr>
-                <td colspan="6" class="text-center text-muted">Henüz ürün eklenmemiş.</td>
+                <td colspan="9" class="text-center text-muted">Henüz ürün eklenmemiş.</td>
             </tr>
         }
     </tbody>
 </table>
 
+<style>
+    /* drag-handle / placeholder / ghost styles live in site.css (shared) */
+    .color-dot { display: inline-block; width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); vertical-align: middle; }
+    th.sortable { user-select: none; white-space: nowrap; }
+</style>
+
 @section Scripts {
 <script>
-document.querySelectorAll('.star-toggle').forEach(btn => {
-    btn.addEventListener('click', async () => {
-        try {
-            const res = await postJson(`/Products/ToggleStar?id=${btn.dataset.id}`, {});
-            btn.textContent = res.isStarred ? '★' : '☆';
-            btn.style.color = res.isStarred ? '#ffc107' : '#adb5bd';
-        } catch (e) {
-            alert(e.message || 'Yıldız güncellenemedi.');
+(function () {
+    const body = document.getElementById('productBody');
+    const saveBtn = document.getElementById('saveOrderBtn');
+    const filterSel = document.getElementById('categoryFilter');
+    let sortKey = 'order';
+    let sortAsc = true;
+    let dirty = false;
+
+    function dataRows() {
+        return [...body.querySelectorAll('tr[data-id]')];
+    }
+
+    function visibleRows() {
+        return dataRows().filter(r => r.style.display !== 'none');
+    }
+
+    function updateArrows() {
+        document.querySelectorAll('#productTable th.sortable').forEach(th => {
+            th.querySelector('.sort-arrow').textContent = th.dataset.key === sortKey ? (sortAsc ? '▲' : '▼') : '';
+        });
+    }
+
+    function sortRows() {
+        const rows = dataRows();
+        rows.sort((a, b) => {
+            let av, bv;
+            if (sortKey === 'name') { av = a.dataset.name.toLocaleLowerCase('tr'); bv = b.dataset.name.toLocaleLowerCase('tr'); }
+            else if (sortKey === 'price') { av = parseFloat(a.dataset.price); bv = parseFloat(b.dataset.price); }
+            else { av = +a.dataset.order; bv = +b.dataset.order; }
+            const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+            return sortAsc ? cmp : -cmp;
+        });
+        rows.forEach(r => body.appendChild(r));
+    }
+
+    function applyFilter() {
+        const val = filterSel.value;
+        dataRows().forEach(r => {
+            r.style.display = (!val || r.dataset.category === val) ? '' : 'none';
+        });
+    }
+
+    document.querySelectorAll('#productTable th.sortable').forEach(th => {
+        th.addEventListener('click', () => {
+            if (dirty && sortKey === 'order' && th.dataset.key !== 'order') {
+                showToast('Kaydedilmemiş sıra değişikliği var. Önce "Sırayı Kaydet" ile kaydedin.', 'warning');
+                return;
+            }
+            if (sortKey === th.dataset.key) sortAsc = !sortAsc;
+            else { sortKey = th.dataset.key; sortAsc = true; }
+            sortRows();
+            updateArrows();
+        });
+    });
+
+    filterSel.addEventListener('change', applyFilter);
+
+    makeSortable(body, {
+        // Drag-to-sort only when sorted by DisplayOrder AND the full list is visible
+        // (reordering a filtered subset would produce an ambiguous full ordering).
+        canSort: () => sortKey === 'order' && !filterSel.value,
+        onBlocked: () => showToast(filterSel.value
+            ? 'Sürükleyerek sıralama için önce kategori filtresini kaldırın.'
+            : 'Sürükleyerek sıralama yalnızca liste "Sıra"ya göre sıralıyken kullanılabilir.', 'warning'),
+        onChange: () => {
+            dirty = true;
+            saveBtn.disabled = false;
+            dataRows().forEach((r, i) => {
+                r.dataset.order = i + 1;
+                r.querySelector('.order-cell').textContent = i + 1;
+            });
         }
     });
-});
+
+    saveBtn.addEventListener('click', async () => {
+        const ids = dataRows().map(r => +r.dataset.id);
+        try {
+            saveBtn.disabled = true;
+            await postJson('/Products/Reorder', ids);
+            dirty = false;
+            showToast('Sıralama kaydedildi.');
+        } catch (e) {
+            saveBtn.disabled = false;
+            showToast(e.message || 'Sıralama kaydedilemedi.', 'error');
+        }
+    });
+
+    document.querySelectorAll('.star-toggle').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            try {
+                const res = await postJson(`/Products/ToggleStar?id=${btn.dataset.id}`, {});
+                btn.textContent = res.isStarred ? '★' : '☆';
+                btn.style.color = res.isStarred ? '#ffc107' : '#adb5bd';
+            } catch (e) {
+                showToast(e.message || 'Yıldız güncellenemedi.', 'error');
+            }
+        });
+    });
+
+    updateArrows();
+})();
 </script>
 }

@@ -13,15 +13,15 @@ System.Globalization.CultureInfo.DefaultThreadCurrentCulture = defaultCulture;
 System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = defaultCulture;
 
 // Add services to the container.
-builder.Services.AddControllersWithViews()
-    .AddJsonOptions(options =>
-        options.JsonSerializerOptions.Converters.Add(new piGOOrderTrack.UI.Models.UtcDateTimeConverter()));
+builder.Services.AddControllersWithViews();
 
 builder.Services.Configure<Microsoft.AspNetCore.Builder.RequestLocalizationOptions>(options =>
 {
     options.DefaultRequestCulture = new Microsoft.AspNetCore.Localization.RequestCulture(defaultCulture);
     options.SupportedCultures = new[] { defaultCulture };
     options.SupportedUICultures = new[] { defaultCulture };
+    // Culture is PINNED to tr-TR: never negotiate from the browser's Accept-Language.
+    options.RequestCultureProviders.Clear();
 });
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
@@ -47,6 +47,8 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.SameSite = SameSiteMode.Lax;
 });
 
+builder.Services.AddSingleton<IClock, SystemClock>();
+piGOOrderTrack.UI.Data.MapsterConfig.Register();   // Id policy: never map PKs onto entities
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IStockService, StockService>();
@@ -97,6 +99,7 @@ app.MapControllerRoute(
 using (var scope = app.Services.CreateScope())
 {
     await DbInitializer.SeedAdminUserAsync(scope.ServiceProvider, app.Configuration);
+    await DbInitializer.SeedSystemPaymentMethodsAsync(scope.ServiceProvider);
     await DbInitializer.AutoLayoutTablesAsync(scope.ServiceProvider);
 }
 

@@ -22,6 +22,7 @@ public class AddItemRequest
 public class CancelItemRequest
 {
     public int OrderItemId { get; set; }
+    public string? Reason { get; set; }          // required, min 5 chars (§5.6)
 }
 
 public class AddPaymentRequest
@@ -29,11 +30,22 @@ public class AddPaymentRequest
     public int OrderId { get; set; }
     public int PaymentMethodId { get; set; }
     public decimal Amount { get; set; }
+    // Mode (a): payment taken by SELECTING item units — amount must equal the
+    // allocation sum; PaidQuantity is incremented per item. Empty/null = mode (b),
+    // plain manual amount (no allocations, no PaidQuantity change).
+    public List<PaymentAllocationDto>? Allocations { get; set; }
+}
+
+public class PaymentAllocationDto
+{
+    public int OrderItemId { get; set; }
+    public int Quantity { get; set; }
 }
 
 public class RemovePaymentRequest
 {
     public int PaymentId { get; set; }
+    public string? Reason { get; set; }          // required, min 5 chars; payment is soft-deleted
 }
 
 public class TransferOrderRequest
@@ -64,10 +76,22 @@ public class ClosedOrderEditRequest
 {
     public int OrderId { get; set; }
     public List<DraftItemDto>? AddItems { get; set; }
-    public List<int>? CancelItemIds { get; set; }
-    public List<int>? RemovePaymentIds { get; set; }
+    public List<CancelItemDraftDto>? CancelItems { get; set; }
+    public List<RemovePaymentDraftDto>? RemovePayments { get; set; }
     public List<ChangePaymentMethodDto>? ChangePaymentMethods { get; set; }
     public List<AddPaymentDraftDto>? AddPayments { get; set; }
+}
+
+public class CancelItemDraftDto
+{
+    public int OrderItemId { get; set; }
+    public string? Reason { get; set; }          // required, min 5 chars
+}
+
+public class RemovePaymentDraftDto
+{
+    public int PaymentId { get; set; }
+    public string? Reason { get; set; }          // required, min 5 chars
 }
 
 public class ChangePaymentMethodDto
@@ -80,4 +104,5 @@ public class AddPaymentDraftDto
 {
     public int PaymentMethodId { get; set; }
     public decimal Amount { get; set; }
+    public List<PaymentAllocationDto>? Allocations { get; set; }
 }

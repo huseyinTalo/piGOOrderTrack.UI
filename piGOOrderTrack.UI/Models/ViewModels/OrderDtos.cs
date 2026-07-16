@@ -26,6 +26,7 @@ public class OrderItemDto
     public int Quantity { get; set; }
     public decimal UnitPriceAtSale { get; set; }
     public decimal LineTotal { get; set; }
+    public int PaidQuantity { get; set; }        // persisted unit-payment counter; remaining = Quantity - PaidQuantity
     public OrderItemStatus Status { get; set; }
     public DateTime CreatedAt { get; set; }
 }
@@ -37,11 +38,13 @@ public class PaymentDto
     public string PaymentMethodName { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public DateTime PaidAt { get; set; }
+    public bool IsDiscount { get; set; }                 // PaymentMethod.IsSystem ("İndirim")
 }
 
 public class ProductPickerGroupDto
 {
     public string GroupName { get; set; } = string.Empty;
+    public string? Color { get; set; }           // category color (null for ★ Favoriler)
     public List<ProductPickerItemDto> Products { get; set; } = new();
 }
 
@@ -52,6 +55,7 @@ public class ProductPickerItemDto
     public decimal Price { get; set; }
     public bool TrackStock { get; set; }
     public int StockQuantity { get; set; }
+    public string? Color { get; set; }           // product color (falls back to category color client-side)
 }
 
 public class ClosedOrderListItemDto

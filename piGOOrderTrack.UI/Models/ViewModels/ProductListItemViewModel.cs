@@ -9,4 +9,7 @@ public class ProductListItemViewModel
     public bool TrackStock { get; set; }
     public int StockQuantity { get; set; }
     public bool IsStarred { get; set; }
+    public int DisplayOrder { get; set; }
+    public string? Color { get; set; }
+    public int CategoryId { get; set; }
 }

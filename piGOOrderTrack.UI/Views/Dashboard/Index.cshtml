@@ -12,23 +12,35 @@
         <div class="row g-2 align-items-end">
             <div class="col-auto">
                 <label class="form-label form-label-sm mb-0">Başlangıç</label>
-                <input id="filterFrom" type="datetime-local" class="form-control form-control-sm" />
+                <div class="d-flex gap-1">
+                    <input id="filterFromDate" type="date" class="form-control form-control-sm" />
+                    <select id="filterFromHour" class="form-select form-select-sm" style="width:74px;" title="Saat (dakika yok)"></select>
+                </div>
             </div>
             <div class="col-auto">
                 <label class="form-label form-label-sm mb-0">Bitiş</label>
-                <input id="filterTo" type="datetime-local" class="form-control form-control-sm" />
+                <div class="d-flex gap-1">
+                    <input id="filterToDate" type="date" class="form-control form-control-sm" />
+                    <select id="filterToHour" class="form-select form-select-sm" style="width:74px;" title="Saat (dakika yok)"></select>
+                </div>
             </div>
             <div class="col-auto">
                 <button id="applyFilterBtn" class="btn btn-sm btn-primary">Uygula</button>
-                <button id="resetFilterBtn" class="btn btn-sm btn-outline-secondary">Bugünün İş Günü</button>
+            </div>
+            <div class="col-auto">
+                <div class="btn-group btn-group-sm">
+                    <button id="btnToday" class="btn btn-outline-secondary">Bu Gün</button>
+                    <button id="btnWeek" class="btn btn-outline-secondary">Bu Hafta</button>
+                    <button id="btnMonth" class="btn btn-outline-secondary">Bu Ay</button>
+                </div>
             </div>
         </div>
-        <small class="text-muted">Varsayılan iş günü penceresi: 06:00 → ertesi gün 03:00 (00:00–03:00 arası önceki güne aittir).</small>
+        <small class="text-muted">Gün takvim günüdür (00:00–23:59); bitiş saati aralığa dahildir. Varsayılan aralık: içinde bulunulan ayın tamamı.</small>
     </div>
 </div>
 
 <div class="row g-3 mb-3">
-    <div class="col-6 col-lg-4">
+    <div class="col-6 col-lg-3">
         <div class="card text-center h-100">
             <div class="card-body">
                 <div class="text-muted small">Ciro</div>
@@ -36,7 +48,7 @@
             </div>
         </div>
     </div>
-    <div class="col-6 col-lg-4">
+    <div class="col-6 col-lg-3">
         <div class="card text-center h-100">
             <div class="card-body">
                 <div class="text-muted small">Alınan Ödeme</div>
@@ -44,7 +56,15 @@
             </div>
         </div>
     </div>
-    <div class="col-6 col-lg-4">
+    <div class="col-6 col-lg-3">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">İndirim</div>
+                <div class="fs-3 fw-bold text-warning" id="cardDiscount">—</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
         <div class="card text-center h-100">
             <div class="card-body">
                 <div class="text-muted small">Alınmamış Ödeme</div>
@@ -84,6 +104,41 @@
         </tbody>
     </table>
 </div>
+<p class="text-muted small">Ana tablo yalnızca <strong>kapatılmış</strong> siparişlerin aktif kalemlerini içerir.</p>
+
+<h2 class="h5 mt-4">İptal Edilen Ürünler <small class="text-muted fs-6">(para istatistiklerine dahil değildir)</small></h2>
+<div class="table-responsive">
+    <table class="table table-striped table-sm align-middle">
+        <thead>
+            <tr>
+                <th>Ürün</th>
+                <th class="text-end">Adet</th>
+                <th class="text-end">Tutar</th>
+                <th>İptal Sebebi</th>
+                <th>Tarih</th>
+            </tr>
+        </thead>
+        <tbody id="cancelledBody">
+            <tr><td colspan="5" class="text-center text-muted">Yükleniyor…</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<h2 class="h5 mt-4">Silinen Ödemeler <small class="text-muted fs-6">(para istatistiklerine dahil değildir)</small></h2>
+<div class="table-responsive">
+    <table class="table table-striped table-sm align-middle">
+        <thead>
+            <tr>
+                <th class="text-end">Tutar</th>
+                <th>Ödeme Yöntemi</th>
+                <th>Tarih</th>
+            </tr>
+        </thead>
+        <tbody id="deletedPaymentsBody">
+            <tr><td colspan="4" class="text-center text-muted">Yükleniyor…</td></tr>
+        </tbody>
+    </table>
+</div>
 
 @section Scripts {
     <script>
@@ -92,19 +147,43 @@
         let sortDesc = true;
         let currentSummary = null;
 
-        // Date inputs are pre-filled on load (client-side): current business day 06:00 → now.
-        (function fillDefaultDates() {
+        // Hour-only pickers (24h, no minutes). The end hour is INCLUSIVE (server widens
+        // by one hour), so a FULL day is 00 → 23.
+        function setRange(fromDate, toDate) {
+            document.getElementById('filterFromDate').value = toDateInputValue(fromDate);
+            fillHourSelect(document.getElementById('filterFromHour'), 0);
+            document.getElementById('filterToDate').value = toDateInputValue(toDate);
+            fillHourSelect(document.getElementById('filterToHour'), 23);
+        }
+
+        // Bu Gün: today's FULL calendar day (00:00–23:59) — not "so far".
+        function setToday() {
             const now = new Date();
-            const start = new Date(now);
-            if (now.getHours() < 3) start.setDate(start.getDate() - 1);   // 00:00–03:00 belongs to the previous business day
-            start.setHours(6, 0, 0, 0);
-            document.getElementById('filterFrom').value = toLocalInputValue(start);
-            document.getElementById('filterTo').value = toLocalInputValue(now);
-        })();
+            setRange(now, now);
+        }
+
+        // Bu Hafta: Monday → Sunday, the FULL 7 days of the current week.
+        function setWeek() {
+            const now = new Date();
+            const dow = (now.getDay() + 6) % 7;   // 0 = Monday
+            const mon = new Date(now); mon.setDate(now.getDate() - dow);
+            const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+            setRange(mon, sun);
+        }
+
+        // Bu Ay: 1st → LAST day of the current month (28/29/30/31), the full month.
+        function setMonth() {
+            const { first, last } = monthRange(new Date());
+            setRange(first, last);
+        }
+
+        // Default on load: the FULL current month (even mid-month), inputs never empty.
+        function fillDefaultDates() { setMonth(); }
+        fillDefaultDates();
 
         function currentFilterQuery(withCategory) {
-            const from = document.getElementById('filterFrom').value;
-            const to = document.getElementById('filterTo').value;
+            const from = hourRangeValue('filterFromDate', 'filterFromHour');
+            const to = hourRangeValue('filterToDate', 'filterToHour');
             const params = new URLSearchParams();
             if (from) params.set('from', from);
             if (to) params.set('to', to);
@@ -128,18 +207,23 @@
         }
 
         async function loadStats() {
-            const [summary, sales] = await Promise.all([
+            const [summary, sales, cancelled, deletedPayments] = await Promise.all([
                 getJson(`/Dashboard/Summary${currentFilterQuery(false)}`),
-                getJson(`/Dashboard/ProductSales${currentFilterQuery(true)}`)
+                getJson(`/Dashboard/ProductSales${currentFilterQuery(true)}`),
+                getJson(`/Dashboard/CancelledItems${currentFilterQuery(false)}`),
+                getJson(`/Dashboard/DeletedPayments${currentFilterQuery(false)}`)
             ]);
             if (!summary) return;
             currentSummary = summary;
             salesRows = sales || [];
+            renderCancelled(cancelled || []);
+            renderDeletedPayments(deletedPayments || []);
 
             document.getElementById('windowLabel').textContent =
                 `${formatDateTime(summary.from)} — ${formatDateTime(summary.to)}`;
             document.getElementById('cardRevenue').textContent = formatMoney(summary.revenue);
             document.getElementById('cardCollected').textContent = formatMoney(summary.collected);
+            document.getElementById('cardDiscount').textContent = formatMoney(summary.discount);
             document.getElementById('cardUncollected').textContent = formatMoney(summary.uncollected);
 
             const methodCards = document.getElementById('methodCards');
@@ -157,8 +241,9 @@
                                 <div class="fs-5 fw-semibold"></div>
                             </div>
                         </div>`;
-                    col.querySelector('.small').textContent = m.paymentMethodName;
+                    col.querySelector('.small').textContent = m.paymentMethodName + (m.isDiscount ? ' (alınan ödemeye dahil değil)' : '');
                     col.querySelector('.fs-5').textContent = formatMoney(m.amount);
+                    if (m.isDiscount) col.querySelector('.fs-5').classList.add('text-warning');
                     methodCards.appendChild(col);
                 });
             }
@@ -224,6 +309,44 @@
             });
         }
 
+        function renderCancelled(rows) {
+            const body = document.getElementById('cancelledBody');
+            body.innerHTML = '';
+            if (!rows.length) {
+                body.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Bu aralıkta iptal yok.</td></tr>';
+                return;
+            }
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td></td><td class="text-end"></td><td class="text-end"></td><td></td><td></td>`;
+                const tds = tr.querySelectorAll('td');
+                tds[0].textContent = r.productName;
+                tds[1].textContent = r.quantity;
+                tds[2].textContent = formatMoney(r.amount);
+                tds[3].textContent = r.cancelReason || '';
+                tds[4].textContent = formatDateTime(r.cancelledAt);
+                body.appendChild(tr);
+            });
+        }
+
+        function renderDeletedPayments(rows) {
+            const body = document.getElementById('deletedPaymentsBody');
+            body.innerHTML = '';
+            if (!rows.length) {
+                body.innerHTML = '<tr><td colspan="3" class="text-center text-muted">Bu aralıkta silinen ödeme yok.</td></tr>';
+                return;
+            }
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td class="text-end"></td><td></td><td></td>`;
+                const tds = tr.querySelectorAll('td');
+                tds[0].textContent = formatMoney(r.amount);
+                tds[1].textContent = r.paymentMethodName;
+                tds[2].textContent = formatDateTime(r.deletedAt);
+                body.appendChild(tr);
+            });
+        }
+
         document.querySelectorAll('.sortable').forEach(th => {
             th.addEventListener('click', () => {
                 const key = th.dataset.sort;
@@ -235,15 +358,9 @@
 
         document.getElementById('applyFilterBtn').addEventListener('click', loadStats);
         document.getElementById('categoryFilter').addEventListener('change', loadStats);
-        document.getElementById('resetFilterBtn').addEventListener('click', () => {
-            const now = new Date();
-            const start = new Date(now);
-            if (now.getHours() < 3) start.setDate(start.getDate() - 1);
-            start.setHours(6, 0, 0, 0);
-            document.getElementById('filterFrom').value = toLocalInputValue(start);
-            document.getElementById('filterTo').value = toLocalInputValue(now);
-            loadStats();
-        });
+        document.getElementById('btnToday').addEventListener('click', () => { setToday(); loadStats(); });
+        document.getElementById('btnWeek').addEventListener('click', () => { setWeek(); loadStats(); });
+        document.getElementById('btnMonth').addEventListener('click', () => { setMonth(); loadStats(); });
 
         loadCategories();
         loadStats();
