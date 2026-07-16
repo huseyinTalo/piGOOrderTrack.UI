@@ -172,6 +172,8 @@ function makeSortable(tbody, options) {
         document.body.appendChild(ghost);
 
         const grabOffsetY = e.clientY - rect.top;
+        const pointerId = e.pointerId;
+        let lastClientX = e.clientX;
         let lastClientY = e.clientY;
         let scrollTimer = null;
 
@@ -180,23 +182,47 @@ function makeSortable(tbody, options) {
         }
         positionGhost(e.clientY);
 
-        function placeRowAt(clientY) {
+        // Move the dragged row before `ref` ONLY if that changes its position.
+        // CRITICAL: insertBefore = remove + re-insert per spec, and removing the
+        // row (which contains the capturing handle) RELEASES pointer capture —
+        // a no-op insert every frame killed the drag after its first move.
+        function moveRowBefore(ref) {
+            if (row.nextSibling === ref) return;          // already there
+            if (ref === row) return;
+            tbody.insertBefore(row, ref);
+        }
+
+        function placeRowAt(clientX, clientY) {
+            // Primary: hit-test the element actually under the pointer — this shares
+            // the pointer's own coordinate space by construction, so scroll/transform
+            // offsets can't desynchronize it. The ghost is pointer-events:none and
+            // never intercepts. Band = the target row's FULL height.
+            const under = document.elementFromPoint(clientX, clientY);
+            let target = under && under.closest ? under.closest('tr[data-id]') : null;
+            if (target === row) return;                   // pointer over the dragged row itself: position is correct
+            if (target && (target.parentElement !== tbody || target.style.display === 'none')) target = null;
+
+            if (target) {
+                const r = target.getBoundingClientRect();
+                if (clientY < r.top + r.height / 2) moveRowBefore(target);
+                else moveRowBefore(target.nextSibling);
+                return;
+            }
+
+            // Fallback (pointer outside the table / over other UI): rect scan + end clamps.
             const rows = [...tbody.querySelectorAll('tr[data-id]')].filter(r => r !== row && r.style.display !== 'none');
             for (const other of rows) {
                 const r = other.getBoundingClientRect();
                 if (clientY > r.top && clientY < r.bottom) {
                     const mid = r.top + r.height / 2;
-                    if (clientY < mid) tbody.insertBefore(row, other);
-                    else tbody.insertBefore(row, other.nextSibling);
+                    if (clientY < mid) moveRowBefore(other);
+                    else moveRowBefore(other.nextSibling);
                     return;
                 }
             }
-            // Above the first / below the last row → clamp to the ends.
             if (rows.length) {
-                const first = rows[0].getBoundingClientRect();
-                const last = rows[rows.length - 1].getBoundingClientRect();
-                if (clientY <= first.top) tbody.insertBefore(row, rows[0]);
-                else if (clientY >= last.bottom) tbody.insertBefore(row, rows[rows.length - 1].nextSibling);
+                if (clientY <= rows[0].getBoundingClientRect().top) moveRowBefore(rows[0]);
+                else if (clientY >= rows[rows.length - 1].getBoundingClientRect().bottom) moveRowBefore(rows[rows.length - 1].nextSibling);
             }
         }
 
@@ -208,33 +234,43 @@ function makeSortable(tbody, options) {
             else if (lastClientY > window.innerHeight - EDGE) dy = STEP * (1 - (window.innerHeight - lastClientY) / EDGE);
             if (dy) {
                 window.scrollBy(0, dy);
-                placeRowAt(lastClientY);   // re-evaluate drop position after scroll
+                placeRowAt(lastClientX, lastClientY);   // re-evaluate drop position after scroll
             }
             scrollTimer = requestAnimationFrame(autoScrollTick);
         }
         scrollTimer = requestAnimationFrame(autoScrollTick);
 
-        try { handle.setPointerCapture(e.pointerId); } catch { }
+        // Listeners live on DOCUMENT, not the handle: moving the row with
+        // insertBefore detaches+reattaches it, which releases pointer capture,
+        // so handle-scoped listeners go deaf after the first move. Document
+        // receives the events regardless of capture; filter by pointerId.
+        try { handle.setPointerCapture(pointerId); } catch { }
 
         const onMove = ev => {
+            if (ev.pointerId !== pointerId) return;
             ev.preventDefault();
+            lastClientX = ev.clientX;
             lastClientY = ev.clientY;
             positionGhost(ev.clientY);
-            placeRowAt(ev.clientY);
+            placeRowAt(ev.clientX, ev.clientY);
+            // Re-take capture (released whenever the row is re-inserted) so touch
+            // gestures keep routing to us instead of becoming a scroll.
+            try { if (!handle.hasPointerCapture(pointerId)) handle.setPointerCapture(pointerId); } catch { }
         };
-        const onUp = () => {
+        const onUp = ev => {
+            if (ev.pointerId !== pointerId) return;
             cancelAnimationFrame(scrollTimer);
             ghost.remove();
             row.classList.remove('drag-placeholder');
             dragging = false;
-            handle.removeEventListener('pointermove', onMove);
-            handle.removeEventListener('pointerup', onUp);
-            handle.removeEventListener('pointercancel', onUp);
+            document.removeEventListener('pointermove', onMove);
+            document.removeEventListener('pointerup', onUp);
+            document.removeEventListener('pointercancel', onUp);
             if (options.onChange) options.onChange();
         };
-        handle.addEventListener('pointermove', onMove);
-        handle.addEventListener('pointerup', onUp);
-        handle.addEventListener('pointercancel', onUp);
+        document.addEventListener('pointermove', onMove);
+        document.addEventListener('pointerup', onUp);
+        document.addEventListener('pointercancel', onUp);
     });
 }
 
