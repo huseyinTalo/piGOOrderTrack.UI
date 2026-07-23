@@ -32,47 +32,50 @@ public class ProductsController : Controller
         return View(model);
     }
 
-    public async Task<IActionResult> Create()
+    public async Task<IActionResult> Create(string? returnUrl)
     {
         var model = new ProductFormViewModel
         {
             CategoryOptions = await _productService.GetCategoryOptionsAsync()
         };
+        ViewData["ReturnUrl"] = returnUrl;
         return View(model);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(ProductFormViewModel model)
+    public async Task<IActionResult> Create(ProductFormViewModel model, string? returnUrl)
     {
         if (!ModelState.IsValid)
         {
             model.CategoryOptions = await _productService.GetCategoryOptionsAsync();
+            ViewData["ReturnUrl"] = returnUrl;
             return View(model);
         }
 
         await _productService.CreateAsync(model);
-        return RedirectToAction(nameof(Index));
+        return RedirectToList(returnUrl);
     }
 
-    public async Task<IActionResult> Edit(int id)
+    public async Task<IActionResult> Edit(int id, string? returnUrl)
     {
         var model = await _productService.GetForEditAsync(id);
         if (model is null)
         {
             return NotFound();
         }
-
+        ViewData["ReturnUrl"] = returnUrl;
         return View(model);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(ProductFormViewModel model)
+    public async Task<IActionResult> Edit(ProductFormViewModel model, string? returnUrl)
     {
         if (!ModelState.IsValid)
         {
             model.CategoryOptions = await _productService.GetCategoryOptionsAsync();
+            ViewData["ReturnUrl"] = returnUrl;
             return View(model);
         }
 
@@ -81,16 +84,15 @@ public class ProductsController : Controller
         {
             return NotFound();
         }
-
-        return RedirectToAction(nameof(Index));
+        return RedirectToList(returnUrl);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id, string? returnUrl)
     {
         await _productService.SoftDeleteAsync(id);
-        return RedirectToAction(nameof(Index));
+        return RedirectToList(returnUrl);
     }
 
     [HttpPost]
@@ -129,5 +131,14 @@ public class ProductsController : Controller
         }
 
         return RedirectToAction(nameof(Details), new { id = model.ProductId });
+    }
+
+    /// <summary>Redirects back to the list view the user came from (sort/filter preserved),
+    /// falling back to a bare Index. Open-redirect safe via Url.IsLocalUrl.</summary>
+    private IActionResult RedirectToList(string? returnUrl)
+    {
+        return !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)
+            ? Redirect(returnUrl)
+            : RedirectToAction(nameof(Index));
     }
 }

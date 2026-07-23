@@ -8,6 +8,7 @@
 <h1 class="h3 mb-3">Ürün Düzenle</h1>
 
 <form asp-action="Edit" method="post" class="col-md-5">
+    <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
     <input type="hidden" asp-for="Id" />
     <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
     <div class="mb-3">
@@ -52,7 +53,7 @@
         <span asp-validation-for="Color" class="text-danger"></span>
     </div>
     <button type="submit" class="btn btn-primary">Kaydet</button>
-    <a asp-action="Index" class="btn btn-link">İptal</a>
+    <a href="@(string.IsNullOrEmpty(ViewData["ReturnUrl"] as string) ? Url.Action("Index") : ViewData["ReturnUrl"])" class="btn btn-link">İptal</a>
 </form>
 
 @section Scripts {
