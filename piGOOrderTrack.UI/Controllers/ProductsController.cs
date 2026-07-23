@@ -95,16 +95,23 @@ public class ProductsController : Controller
         return RedirectToList(returnUrl);
     }
 
+    public sealed record ReorderRequest(int CategoryId, List<int> OrderedIds);
+
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Reorder([FromBody] List<int> orderedIds)
+    public async Task<IActionResult> Reorder([FromBody] ReorderRequest request)
     {
-        if (orderedIds is null || orderedIds.Count == 0)
+        if (request is null || request.CategoryId <= 0 || request.OrderedIds is not { Count: > 0 })
         {
             return BadRequest(new { error = "Sıralanacak kayıt yok." });
         }
 
-        await _productService.ReorderAsync(orderedIds);
+        var ok = await _productService.ReorderAsync(request.CategoryId, request.OrderedIds);
+        if (!ok)
+        {
+            return BadRequest(new { error = "Sıralama geçersiz. Sayfayı yenileyip tekrar deneyin." });
+        }
+
         return Ok(new { success = true });
     }
 

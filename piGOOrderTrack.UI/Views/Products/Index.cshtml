@@ -3,10 +3,10 @@
 @{
     ViewData["Title"] = "Ürünler";
     var categories = Model
-        .GroupBy(p => new { p.CategoryId, p.CategoryName })
-        .Select(g => g.Key)
-        .OrderBy(c => c.CategoryName)
-        .ToList();
+    .GroupBy(p => new { p.CategoryId, p.CategoryName, p.CategoryDisplayOrder })
+    .Select(g => g.Key)
+    .OrderBy(c => c.CategoryDisplayOrder).ThenBy(c => c.CategoryName)
+    .ToList();
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -43,7 +43,8 @@
         {
             <tr data-id="@product.Id" data-order="@product.DisplayOrder" data-name="@product.Name"
                 data-price="@product.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                data-category="@product.CategoryId">
+                data-category="@product.CategoryId"
+                data-category-order="@product.CategoryDisplayOrder">
                 <td><span class="drag-handle" title="Sürükleyerek sırala">⠿</span></td>
                 <td>
                     <button type="button" class="btn btn-sm btn-link p-0 star-toggle" data-id="@product.Id"
@@ -95,8 +96,19 @@
 
 <style>
     /* drag-handle / placeholder / ghost styles live in site.css (shared) */
-    .color-dot { display: inline-block; width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); vertical-align: middle; }
-    th.sortable { user-select: none; white-space: nowrap; }
+    .color-dot {
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 1px solid rgba(0,0,0,.15);
+        vertical-align: middle;
+    }
+
+    th.sortable {
+        user-select: none;
+        white-space: nowrap;
+    }
 </style>
 
 @section Scripts {
@@ -119,6 +131,12 @@
                 return [...body.querySelectorAll('tr[data-id]')];
             }
 
+            // Rows currently shown by the category filter — drag numbering and the
+            // Reorder payload are scoped to these, never to the whole table.
+            function visibleRows() {
+                return dataRows().filter(r => r.style.display !== 'none');
+            }
+
             function updateArrows() {
                 document.querySelectorAll('#productTable th.sortable').forEach(th => {
                     th.querySelector('.sort-arrow').textContent = th.dataset.key === sortKey ? (sortAsc ? '▲' : '▼') : '';
@@ -131,7 +149,15 @@
                     let av, bv;
                     if (sortKey === 'name') { av = a.dataset.name.toLocaleLowerCase('tr'); bv = b.dataset.name.toLocaleLowerCase('tr'); }
                     else if (sortKey === 'price') { av = parseFloat(a.dataset.price); bv = parseFloat(b.dataset.price); }
-                    else { av = +a.dataset.order; bv = +b.dataset.order; }
+                    else {
+                        // DisplayOrder is per-category (§5.16). With no filter the full list
+                        // must mirror the order screen: category order, then in-category order.
+                        if (!filterSel.value) {
+                            const ca = +a.dataset.categoryOrder, cb = +b.dataset.categoryOrder;
+                            if (ca !== cb) return sortAsc ? (ca < cb ? -1 : 1) : (ca < cb ? 1 : -1);
+                        }
+                        av = +a.dataset.order; bv = +b.dataset.order;
+                    }
                     const cmp = av < bv ? -1 : av > bv ? 1 : 0;
                     return sortAsc ? cmp : -cmp;
                 });
@@ -142,6 +168,17 @@
                 const val = filterSel.value;
                 dataRows().forEach(r => {
                     r.style.display = (!val || r.dataset.category === val) ? '' : 'none';
+                });
+            }
+
+            // Without a category filter every category restarts at 1, so the numbers
+            // would be meaningless side by side — show a dash instead.
+            function updateOrderColumn() {
+                const single = !!filterSel.value;
+                dataRows().forEach(r => {
+                    const cell = r.querySelector('.order-cell');
+                    cell.textContent = single ? r.dataset.order : '—';
+                    cell.classList.toggle('text-muted', !single);
                 });
             }
 
@@ -169,21 +206,29 @@
             });
 
             filterSel.addEventListener('change', () => {
+                // Switching category would hide the reordered rows before they are saved.
+                if (dirty) {
+                    showToast('Kaydedilmemiş sıra değişikliği var. Önce "Sırayı Kaydet" ile kaydedin.', 'warning');
+                    filterSel.value = view.state.cat;
+                    return;
+                }
                 applyFilter();
+                sortRows();
+                updateOrderColumn();
                 persistView();
             });
 
             makeSortable(body, {
-                // Drag-to-sort only when sorted by DisplayOrder AND the full list is visible
-                // (reordering a filtered subset would produce an ambiguous full ordering).
-                canSort: () => sortKey === 'order' && !filterSel.value,
-                onBlocked: () => showToast(filterSel.value
-                    ? 'Sürükleyerek sıralama için önce kategori filtresini kaldırın.'
-                    : 'Sürükleyerek sıralama yalnızca liste "Sıra"ya göre sıralıyken kullanılabilir.', 'warning'),
+                // Reorder = "position within the category". Only a single-category view
+                // makes that unambiguous, so drag requires an active filter (§5.16).
+                canSort: () => sortKey === 'order' && !!filterSel.value,
+                onBlocked: () => showToast(sortKey !== 'order'
+                    ? 'Sürükleyerek sıralama yalnızca liste "Sıra"ya göre sıralıyken kullanılabilir.'
+                    : 'Sürükleyerek sıralama için önce bir kategori seçin.', 'warning'),
                 onChange: () => {
                     dirty = true;
                     saveBtn.disabled = false;
-                    dataRows().forEach((r, i) => {
+                    visibleRows().forEach((r, i) => {
                         r.dataset.order = i + 1;
                         r.querySelector('.order-cell').textContent = i + 1;
                     });
@@ -191,10 +236,12 @@
             });
 
             saveBtn.addEventListener('click', async () => {
-                const ids = dataRows().map(r => +r.dataset.id);
+                const categoryId = +filterSel.value;
+                if (!categoryId) { showToast('Önce bir kategori seçin.', 'warning'); return; }
+                const orderedIds = visibleRows().map(r => +r.dataset.id);
                 try {
                     saveBtn.disabled = true;
-                    await postJson('/Products/Reorder', ids);
+                    await postJson('/Products/Reorder', { categoryId, orderedIds });
                     dirty = false;
                     showToast('Sıralama kaydedildi.');
                 } catch (e) {
@@ -220,10 +267,12 @@
             // Initial render from the restored state.
             filterSel.value = view.state.cat;
             if (filterSel.value && !filterSel.selectedOptions.length) filterSel.value = '';  // stale category id in URL
-            sortRows();
             applyFilter();
+            sortRows();
+            updateOrderColumn();
             updateArrows();
             persistView();
         })();
     </script>
+}
 }

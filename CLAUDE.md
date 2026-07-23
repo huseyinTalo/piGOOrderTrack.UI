@@ -316,14 +316,24 @@ A seeded, **system** payment method named **"İndirim"** (`PaymentMethod.IsSyste
 - **No reason/explanation is asked** when applying a discount.
 - Statistics (§6.3): discounts are **excluded from Collected**; they appear as their **own card** and as their own row in the method breakdown.
 
-### 5.16 Manual display order (DisplayOrder + drag-to-sort)
-`Category.DisplayOrder` and `Product.DisplayOrder` define the manual sort order used everywhere lists/pickers show them (CRUD lists, order-modal category cards and product cards). On the Category and Product CRUD lists rows are reordered by **dragging** (hand-written vanilla JS with Pointer Events — works with mouse AND touch; NO extra library). The new order is batch-saved with a **"Sırayı Kaydet"** button (AJAX POST of the ordered id list → `Reorder` action → service writes `DisplayOrder = index+1` in one transaction). Dragging is only enabled while the list is sorted by the "Sıra" column (and, on the product list, while no category filter is active); otherwise a warning toast explains why. New records get `max(DisplayOrder)+1`. The migration seeded existing rows by name order (`ROW_NUMBER() OVER (ORDER BY Name)`).
+### 5.16 Manual display order (per-category DisplayOrder + drag-to-sort)
+`Category.DisplayOrder` orders the categories; `Product.DisplayOrder` orders products **WITHIN their own category** (it is NOT a global sequence — every category restarts at 1). Everywhere products are listed the sort is the same, so the CRUD list mirrors the order modal's picker exactly:
+.OrderBy(p => p.Category.DisplayOrder).ThenBy(p => p.CategoryId)
+.ThenBy(p => p.DisplayOrder).ThenBy(p => p.Id)
+On the Category and Product CRUD lists rows are reordered by **dragging** (hand-written vanilla JS with Pointer Events — works with mouse AND touch; NO extra library). The new order is batch-saved with a **"Sırayı Kaydet"** button.
+
+- **Product drag requires an ACTIVE category filter** (§5.18) — reordering is category-scoped, and only a single-category view makes the target ordering unambiguous. With "Tüm kategoriler" selected, dragging is blocked with a warning toast ("Sürükleyerek sıralama için önce bir kategori seçin."). Dragging is additionally only enabled while the list is sorted by the "Sıra" column. (Categories drag with no such filter condition — their order IS global.)
+- **Sıra column display:** with no category filter the numbers would be meaningless side by side (many rows showing 1), so the column renders `—`; selecting a category restores the real 1..N values.
+- **Save payload:** `POST /Products/Reorder` with `{ categoryId, orderedIds[] }` → the service verifies **every posted id belongs to `categoryId`** (rejects stale/foreign ids with a 400) and writes `DisplayOrder = index + 1` for that category only, in one transaction. Changing the filter while an unsaved reorder is pending is blocked with a warning toast.
+- **New products** get `max(DisplayOrder) + 1` **within their category**.
+- **Category change on edit** re-seats the product at the end of its NEW category (`max + 1` there) — carrying the old number over would collide with an existing row.
+- A migration renumbered existing rows per category: `ROW_NUMBER() OVER (PARTITION BY CategoryId ORDER BY DisplayOrder, Name)`.
 
 ### 5.17 Colors (category + product)
 `Category.Color` and `Product.Color` are optional hex colors (`#RRGGBB`) picked with the native `<input type="color">` on the CRUD forms. In the order modal the **category cards and product cards are painted with these colors** (a product without its own color inherits its category's). Text color is auto-contrasted from the background (light background → dark text, dark background → light text; `contrastText()` in `site.js`). CRUD lists show a color dot per row.
 
 ### 5.18 CRUD list sorting + filtering
-Category and Product lists support **client-side column sorting** (Sıra / Ad / Ürün Sayısı on categories; Sıra / Ad / Fiyat on products, asc ↔ desc toggle) and the Product list has a **category filter** dropdown (all / one category). Drag-to-sort is disabled outside the DisplayOrder sort (§5.16). Sort and filter state is mirrored to the URL query string (?cat=&sort=&dir=<asc|desc>) via history.replaceState, re-applied on load, and carried through Create/Edit/Delete redirects (returnUrl) so a list operation never resets the view. The filtered list URL is shareable.
+Category and Product lists support **client-side column sorting** (Sıra / Ad / Ürün Sayısı on categories; Sıra / Ad / Fiyat on products, asc ↔ desc toggle) and the Product list has a **category filter** dropdown (all / one category). Drag-to-sort requires the DisplayOrder sort AND — on the product list — an active category filter (§5.16). Sort and filter state is mirrored to the URL query string (?cat=&sort=&dir=<asc|desc>) via history.replaceState, re-applied on load, and carried through Create/Edit/Delete redirects (returnUrl) so a list operation never resets the view. The filtered list URL is shareable.
 
 ### Worked example
 > 300 ₺ order, 300 ₺ paid (not yet closed). Admin wants to cancel a 50 ₺ item → would make TotalAmount 250 ₺ < PaidAmount 300 ₺ → **blocked** (Rule 5.4). Admin must first delete ≥ 50 ₺ of payments, then cancel. Alternatively: cancel items down to 0 ₺ with no payment → order closes with 0 revenue and the cancelled items recorded. If a cancelled item's product is stock-tracked, its stock is restored on cancel.
