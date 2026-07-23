@@ -364,3 +364,75 @@ async function getJson(url) {
     }
     return response.json();
 }
+
+// ─── List view state (sort + filter) mirrored to the URL query string ───────
+// Keeps CRUD list sorting/filtering alive across page loads and Create/Edit/
+// Delete redirects, and makes the filtered list URL shareable (§5.18).
+// Contract: ?cat=<categoryId>&sort=<key>&dir=<asc|desc>  — empty params omitted.
+function listState(defaults) {
+    defaults = defaults || {};
+    const state = {
+        sort: defaults.sort || 'order',
+        dir: defaults.dir || 'asc',
+        cat: ''
+    };
+
+    // Read the current URL into `state` (call once, before the first render).
+    function read() {
+        const p = new URLSearchParams(location.search);
+        const sort = p.get('sort');
+        const dir = p.get('dir');
+        const cat = p.get('cat');
+        if (sort) state.sort = sort;
+        if (dir === 'asc' || dir === 'desc') state.dir = dir;
+        if (cat) state.cat = cat;
+        return state;
+    }
+
+    // Write `state` back to the URL WITHOUT adding a history entry, so the
+    // browser Back button still leaves the page instead of undoing sort clicks.
+    function write() {
+        const p = new URLSearchParams();
+        if (state.cat) p.set('cat', state.cat);
+        if (state.sort && state.sort !== (defaults.sort || 'order')) p.set('sort', state.sort);
+        if (state.dir && state.dir !== (defaults.dir || 'asc')) p.set('dir', state.dir);
+        const qs = p.toString();
+        history.replaceState(null, '', qs ? `${location.pathname}?${qs}` : location.pathname);
+    }
+
+    // Current path+query, for round-tripping through a POST/redirect.
+    function returnUrl() {
+        return location.pathname + location.search;
+    }
+
+    // Stamp every Edit/Details/Create link and every Delete form with the
+    // current view state so the controller can redirect back to it.
+    // Re-runnable: call again after any partial re-render.
+    function decorateLinks(root) {
+        const url = returnUrl();
+        (root || document).querySelectorAll('a[data-keep-state]').forEach(a => {
+            const href = new URL(a.getAttribute('href'), location.origin);
+            href.searchParams.set('returnUrl', url);
+            a.setAttribute('href', href.pathname + href.search);
+        });
+        (root || document).querySelectorAll('form[data-keep-state]').forEach(f => {
+            let input = f.querySelector('input[name="returnUrl"]');
+            if (!input) {
+                input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'returnUrl';
+                f.appendChild(input);
+            }
+            input.value = url;
+        });
+    }
+
+    return { state, read, write, returnUrl, decorateLinks };
+}
+
+// Warn before leaving a list with unsaved drag-reordering (§5.16).
+function guardUnsaved(isDirty) {
+    window.addEventListener('beforeunload', e => {
+        if (isDirty()) { e.preventDefault(); e.returnValue = ''; }
+    });
+}

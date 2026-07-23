@@ -8,7 +8,7 @@
     <h1 class="h3 mb-0">Kategoriler</h1>
     <div class="d-flex gap-2">
         <button type="button" id="saveOrderBtn" class="btn btn-success" disabled>Sırayı Kaydet</button>
-        <a asp-action="Create" class="btn btn-primary">Yeni Kategori</a>
+        <a asp-action="Create" class="btn btn-primary" data-keep-state>Yeni Kategori</a>
     </div>
 </div>
 
@@ -42,8 +42,8 @@
                     }
                 </td>
                 <td class="text-end">
-                    <a asp-action="Edit" asp-route-id="@category.Id" class="btn btn-sm btn-outline-secondary">Düzenle</a>
-                    <form asp-action="Delete" asp-route-id="@category.Id" method="post" class="d-inline"
+                    <a asp-action="Edit" asp-route-id="@category.Id" class="btn btn-sm btn-outline-secondary" data-keep-state>Düzenle</a>
+                    <form asp-action="Delete" asp-route-id="@category.Id" method="post" class="d-inline" data-keep-state
                           data-confirm="Bu kategoriyi silmek istediğinize emin misiniz?">
                         <button type="submit" class="btn btn-sm btn-outline-danger">Sil</button>
                     </form>
@@ -66,78 +66,93 @@
 </style>
 
 @section Scripts {
-<script>
-(function () {
-    const body = document.getElementById('categoryBody');
-    const saveBtn = document.getElementById('saveOrderBtn');
-    let sortKey = 'order';
-    let sortAsc = true;
-    let dirty = false;
+    <script>
+        (function () {
+            const body = document.getElementById('categoryBody');
+            const saveBtn = document.getElementById('saveOrderBtn');
 
-    function dataRows() {
-        return [...body.querySelectorAll('tr[data-id]')];
-    }
+            const view = listState({ sort: 'order', dir: 'asc' });
+            view.read();
 
-    function updateArrows() {
-        document.querySelectorAll('#categoryTable th.sortable').forEach(th => {
-            th.querySelector('.sort-arrow').textContent = th.dataset.key === sortKey ? (sortAsc ? '▲' : '▼') : '';
-        });
-    }
+            let sortKey = view.state.sort;
+            let sortAsc = view.state.dir !== 'desc';
+            let dirty = false;
 
-    function sortRows() {
-        const rows = dataRows();
-        rows.sort((a, b) => {
-            let av, bv;
-            if (sortKey === 'name') { av = a.dataset.name.toLocaleLowerCase('tr'); bv = b.dataset.name.toLocaleLowerCase('tr'); }
-            else if (sortKey === 'count') { av = +a.dataset.count; bv = +b.dataset.count; }
-            else { av = +a.dataset.order; bv = +b.dataset.order; }
-            const cmp = av < bv ? -1 : av > bv ? 1 : 0;
-            return sortAsc ? cmp : -cmp;
-        });
-        rows.forEach(r => body.appendChild(r));
-    }
-
-    document.querySelectorAll('#categoryTable th.sortable').forEach(th => {
-        th.addEventListener('click', () => {
-            if (dirty && sortKey === 'order' && th.dataset.key !== 'order') {
-                showToast('Kaydedilmemiş sıra değişikliği var. Önce "Sırayı Kaydet" ile kaydedin.', 'warning');
-                return;
+            function dataRows() {
+                return [...body.querySelectorAll('tr[data-id]')];
             }
-            if (sortKey === th.dataset.key) sortAsc = !sortAsc;
-            else { sortKey = th.dataset.key; sortAsc = true; }
+
+            function updateArrows() {
+                document.querySelectorAll('#categoryTable th.sortable').forEach(th => {
+                    th.querySelector('.sort-arrow').textContent = th.dataset.key === sortKey ? (sortAsc ? '▲' : '▼') : '';
+                });
+            }
+
+            function sortRows() {
+                const rows = dataRows();
+                rows.sort((a, b) => {
+                    let av, bv;
+                    if (sortKey === 'name') { av = a.dataset.name.toLocaleLowerCase('tr'); bv = b.dataset.name.toLocaleLowerCase('tr'); }
+                    else if (sortKey === 'count') { av = +a.dataset.count; bv = +b.dataset.count; }
+                    else { av = +a.dataset.order; bv = +b.dataset.order; }
+                    const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+                    return sortAsc ? cmp : -cmp;
+                });
+                rows.forEach(r => body.appendChild(r));
+            }
+
+            function persistView() {
+                view.state.sort = sortKey;
+                view.state.dir = sortAsc ? 'asc' : 'desc';
+                view.write();
+                view.decorateLinks();
+            }
+
+            document.querySelectorAll('#categoryTable th.sortable').forEach(th => {
+                th.addEventListener('click', () => {
+                    if (dirty && sortKey === 'order' && th.dataset.key !== 'order') {
+                        showToast('Kaydedilmemiş sıra değişikliği var. Önce "Sırayı Kaydet" ile kaydedin.', 'warning');
+                        return;
+                    }
+                    if (sortKey === th.dataset.key) sortAsc = !sortAsc;
+                    else { sortKey = th.dataset.key; sortAsc = true; }
+                    sortRows();
+                    updateArrows();
+                    persistView();
+                });
+            });
+
+            makeSortable(body, {
+                canSort: () => sortKey === 'order',
+                onBlocked: () => showToast('Sürükleyerek sıralama yalnızca liste "Sıra"ya göre sıralıyken kullanılabilir.', 'warning'),
+                onChange: () => {
+                    dirty = true;
+                    saveBtn.disabled = false;
+                    dataRows().forEach((r, i) => {
+                        r.dataset.order = i + 1;
+                        r.querySelector('.order-cell').textContent = i + 1;
+                    });
+                }
+            });
+
+            saveBtn.addEventListener('click', async () => {
+                const ids = dataRows().map(r => +r.dataset.id);
+                try {
+                    saveBtn.disabled = true;
+                    await postJson('/Categories/Reorder', ids);
+                    dirty = false;
+                    showToast('Sıralama kaydedildi.');
+                } catch (e) {
+                    saveBtn.disabled = false;
+                    showToast(e.message || 'Sıralama kaydedilemedi.', 'error');
+                }
+            });
+
+            guardUnsaved(() => dirty);
+
             sortRows();
             updateArrows();
-        });
-    });
-
-    makeSortable(body, {
-        canSort: () => sortKey === 'order',
-        onBlocked: () => showToast('Sürükleyerek sıralama yalnızca liste "Sıra"ya göre sıralıyken kullanılabilir.', 'warning'),
-        onChange: () => {
-            dirty = true;
-            saveBtn.disabled = false;
-            // Renumber the visible order column live
-            dataRows().forEach((r, i) => {
-                r.dataset.order = i + 1;
-                r.querySelector('.order-cell').textContent = i + 1;
-            });
-        }
-    });
-
-    saveBtn.addEventListener('click', async () => {
-        const ids = dataRows().map(r => +r.dataset.id);
-        try {
-            saveBtn.disabled = true;
-            await postJson('/Categories/Reorder', ids);
-            dirty = false;
-            showToast('Sıralama kaydedildi.');
-        } catch (e) {
-            saveBtn.disabled = false;
-            showToast(e.message || 'Sıralama kaydedilemedi.', 'error');
-        }
-    });
-
-    updateArrows();
-})();
-</script>
+            persistView();
+        })();
+    </script>
 }

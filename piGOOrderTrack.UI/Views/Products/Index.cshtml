@@ -20,7 +20,7 @@
             }
         </select>
         <button type="button" id="saveOrderBtn" class="btn btn-success btn-sm" disabled>Sırayı Kaydet</button>
-        <a asp-action="Create" class="btn btn-primary btn-sm">Yeni Ürün</a>
+        <a asp-action="Create" class="btn btn-primary btn-sm" data-keep-state>Yeni Ürün</a>
     </div>
 </div>
 
@@ -76,8 +76,8 @@
                     }
                 </td>
                 <td class="text-end">
-                    <a asp-action="Edit" asp-route-id="@product.Id" class="btn btn-sm btn-outline-secondary">Düzenle</a>
-                    <form asp-action="Delete" asp-route-id="@product.Id" method="post" class="d-inline"
+                    <a asp-action="Edit" asp-route-id="@product.Id" class="btn btn-sm btn-outline-secondary" data-keep-state>Düzenle</a>
+                    <form asp-action="Delete" asp-route-id="@product.Id" method="post" class="d-inline" data-keep-state
                           data-confirm="Bu ürünü silmek istediğinize emin misiniz?">
                         <button type="submit" class="btn btn-sm btn-outline-danger">Sil</button>
                     </form>
@@ -100,107 +100,130 @@
 </style>
 
 @section Scripts {
-<script>
-(function () {
-    const body = document.getElementById('productBody');
-    const saveBtn = document.getElementById('saveOrderBtn');
-    const filterSel = document.getElementById('categoryFilter');
-    let sortKey = 'order';
-    let sortAsc = true;
-    let dirty = false;
+    <script>
+        (function () {
+            const body = document.getElementById('productBody');
+            const saveBtn = document.getElementById('saveOrderBtn');
+            const filterSel = document.getElementById('categoryFilter');
 
-    function dataRows() {
-        return [...body.querySelectorAll('tr[data-id]')];
-    }
+            // Sort + filter state lives in the URL, so it survives Create/Edit/Delete
+            // redirects and the list URL is shareable (§5.18).
+            const view = listState({ sort: 'order', dir: 'asc' });
+            view.read();
 
-    function visibleRows() {
-        return dataRows().filter(r => r.style.display !== 'none');
-    }
+            let sortKey = view.state.sort;
+            let sortAsc = view.state.dir !== 'desc';
+            let dirty = false;
 
-    function updateArrows() {
-        document.querySelectorAll('#productTable th.sortable').forEach(th => {
-            th.querySelector('.sort-arrow').textContent = th.dataset.key === sortKey ? (sortAsc ? '▲' : '▼') : '';
-        });
-    }
-
-    function sortRows() {
-        const rows = dataRows();
-        rows.sort((a, b) => {
-            let av, bv;
-            if (sortKey === 'name') { av = a.dataset.name.toLocaleLowerCase('tr'); bv = b.dataset.name.toLocaleLowerCase('tr'); }
-            else if (sortKey === 'price') { av = parseFloat(a.dataset.price); bv = parseFloat(b.dataset.price); }
-            else { av = +a.dataset.order; bv = +b.dataset.order; }
-            const cmp = av < bv ? -1 : av > bv ? 1 : 0;
-            return sortAsc ? cmp : -cmp;
-        });
-        rows.forEach(r => body.appendChild(r));
-    }
-
-    function applyFilter() {
-        const val = filterSel.value;
-        dataRows().forEach(r => {
-            r.style.display = (!val || r.dataset.category === val) ? '' : 'none';
-        });
-    }
-
-    document.querySelectorAll('#productTable th.sortable').forEach(th => {
-        th.addEventListener('click', () => {
-            if (dirty && sortKey === 'order' && th.dataset.key !== 'order') {
-                showToast('Kaydedilmemiş sıra değişikliği var. Önce "Sırayı Kaydet" ile kaydedin.', 'warning');
-                return;
+            function dataRows() {
+                return [...body.querySelectorAll('tr[data-id]')];
             }
-            if (sortKey === th.dataset.key) sortAsc = !sortAsc;
-            else { sortKey = th.dataset.key; sortAsc = true; }
-            sortRows();
-            updateArrows();
-        });
-    });
 
-    filterSel.addEventListener('change', applyFilter);
+            function updateArrows() {
+                document.querySelectorAll('#productTable th.sortable').forEach(th => {
+                    th.querySelector('.sort-arrow').textContent = th.dataset.key === sortKey ? (sortAsc ? '▲' : '▼') : '';
+                });
+            }
 
-    makeSortable(body, {
-        // Drag-to-sort only when sorted by DisplayOrder AND the full list is visible
-        // (reordering a filtered subset would produce an ambiguous full ordering).
-        canSort: () => sortKey === 'order' && !filterSel.value,
-        onBlocked: () => showToast(filterSel.value
-            ? 'Sürükleyerek sıralama için önce kategori filtresini kaldırın.'
-            : 'Sürükleyerek sıralama yalnızca liste "Sıra"ya göre sıralıyken kullanılabilir.', 'warning'),
-        onChange: () => {
-            dirty = true;
-            saveBtn.disabled = false;
-            dataRows().forEach((r, i) => {
-                r.dataset.order = i + 1;
-                r.querySelector('.order-cell').textContent = i + 1;
+            function sortRows() {
+                const rows = dataRows();
+                rows.sort((a, b) => {
+                    let av, bv;
+                    if (sortKey === 'name') { av = a.dataset.name.toLocaleLowerCase('tr'); bv = b.dataset.name.toLocaleLowerCase('tr'); }
+                    else if (sortKey === 'price') { av = parseFloat(a.dataset.price); bv = parseFloat(b.dataset.price); }
+                    else { av = +a.dataset.order; bv = +b.dataset.order; }
+                    const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+                    return sortAsc ? cmp : -cmp;
+                });
+                rows.forEach(r => body.appendChild(r));
+            }
+
+            function applyFilter() {
+                const val = filterSel.value;
+                dataRows().forEach(r => {
+                    r.style.display = (!val || r.dataset.category === val) ? '' : 'none';
+                });
+            }
+
+            // Persist the current view to the URL and re-stamp the row action links.
+            function persistView() {
+                view.state.sort = sortKey;
+                view.state.dir = sortAsc ? 'asc' : 'desc';
+                view.state.cat = filterSel.value;
+                view.write();
+                view.decorateLinks();
+            }
+
+            document.querySelectorAll('#productTable th.sortable').forEach(th => {
+                th.addEventListener('click', () => {
+                    if (dirty && sortKey === 'order' && th.dataset.key !== 'order') {
+                        showToast('Kaydedilmemiş sıra değişikliği var. Önce "Sırayı Kaydet" ile kaydedin.', 'warning');
+                        return;
+                    }
+                    if (sortKey === th.dataset.key) sortAsc = !sortAsc;
+                    else { sortKey = th.dataset.key; sortAsc = true; }
+                    sortRows();
+                    updateArrows();
+                    persistView();
+                });
             });
-        }
-    });
 
-    saveBtn.addEventListener('click', async () => {
-        const ids = dataRows().map(r => +r.dataset.id);
-        try {
-            saveBtn.disabled = true;
-            await postJson('/Products/Reorder', ids);
-            dirty = false;
-            showToast('Sıralama kaydedildi.');
-        } catch (e) {
-            saveBtn.disabled = false;
-            showToast(e.message || 'Sıralama kaydedilemedi.', 'error');
-        }
-    });
+            filterSel.addEventListener('change', () => {
+                applyFilter();
+                persistView();
+            });
 
-    document.querySelectorAll('.star-toggle').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            try {
-                const res = await postJson(`/Products/ToggleStar?id=${btn.dataset.id}`, {});
-                btn.textContent = res.isStarred ? '★' : '☆';
-                btn.style.color = res.isStarred ? '#ffc107' : '#adb5bd';
-            } catch (e) {
-                showToast(e.message || 'Yıldız güncellenemedi.', 'error');
-            }
-        });
-    });
+            makeSortable(body, {
+                // Drag-to-sort only when sorted by DisplayOrder AND the full list is visible
+                // (reordering a filtered subset would produce an ambiguous full ordering).
+                canSort: () => sortKey === 'order' && !filterSel.value,
+                onBlocked: () => showToast(filterSel.value
+                    ? 'Sürükleyerek sıralama için önce kategori filtresini kaldırın.'
+                    : 'Sürükleyerek sıralama yalnızca liste "Sıra"ya göre sıralıyken kullanılabilir.', 'warning'),
+                onChange: () => {
+                    dirty = true;
+                    saveBtn.disabled = false;
+                    dataRows().forEach((r, i) => {
+                        r.dataset.order = i + 1;
+                        r.querySelector('.order-cell').textContent = i + 1;
+                    });
+                }
+            });
 
-    updateArrows();
-})();
-</script>
+            saveBtn.addEventListener('click', async () => {
+                const ids = dataRows().map(r => +r.dataset.id);
+                try {
+                    saveBtn.disabled = true;
+                    await postJson('/Products/Reorder', ids);
+                    dirty = false;
+                    showToast('Sıralama kaydedildi.');
+                } catch (e) {
+                    saveBtn.disabled = false;
+                    showToast(e.message || 'Sıralama kaydedilemedi.', 'error');
+                }
+            });
+
+            document.querySelectorAll('.star-toggle').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    try {
+                        const res = await postJson(`/Products/ToggleStar?id=${btn.dataset.id}`, {});
+                        btn.textContent = res.isStarred ? '★' : '☆';
+                        btn.style.color = res.isStarred ? '#ffc107' : '#adb5bd';
+                    } catch (e) {
+                        showToast(e.message || 'Yıldız güncellenemedi.', 'error');
+                    }
+                });
+            });
+
+            guardUnsaved(() => dirty);
+
+            // Initial render from the restored state.
+            filterSel.value = view.state.cat;
+            if (filterSel.value && !filterSel.selectedOptions.length) filterSel.value = '';  // stale category id in URL
+            sortRows();
+            applyFilter();
+            updateArrows();
+            persistView();
+        })();
+    </script>
 }
