@@ -12,4 +12,5 @@ public class ProductListItemViewModel
     public int DisplayOrder { get; set; }
     public string? Color { get; set; }
     public int CategoryId { get; set; }
+    public int CategoryDisplayOrder { get; set; }
 }

@@ -12,7 +12,7 @@ public interface IProductService
     Task<bool> UpdateAsync(ProductFormViewModel model);
     Task<bool> SoftDeleteAsync(int id);
 
-    Task ReorderAsync(List<int> orderedIds);
+    Task<bool> ReorderAsync(int categoryId, List<int> orderedIds);
 
     /// <summary>Toggles IsStarred; returns the new value or null if the product doesn't exist.</summary>
     Task<bool?> ToggleStarAsync(int id);

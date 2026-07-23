@@ -23,7 +23,9 @@ public class ProductService : IProductService
     {
         return await _db.Products
             .AsNoTracking()
-            .OrderBy(p => p.DisplayOrder).ThenBy(p => p.Name)
+            // Mirrors the order screen: category order first, then position within the category (§5.16).
+            .OrderBy(p => p.Category.DisplayOrder).ThenBy(p => p.CategoryId)
+            .ThenBy(p => p.DisplayOrder).ThenBy(p => p.Id)
             .Select(p => new ProductListItemViewModel
             {
                 Id = p.Id,
@@ -31,28 +33,35 @@ public class ProductService : IProductService
                 Price = p.Price,
                 CategoryName = p.Category.Name,
                 CategoryId = p.CategoryId,
+                CategoryDisplayOrder = p.Category.DisplayOrder,
                 TrackStock = p.TrackStock,
                 StockQuantity = p.StockQuantity,
                 IsStarred = p.IsStarred,
                 DisplayOrder = p.DisplayOrder,
                 Color = p.Color
-            })
-            .ToListAsync();
+            }).ToListAsync();
     }
 
-    /// <summary>Persists a drag & drop ordering: DisplayOrder = index of the id in the posted list (one transaction).</summary>
-    public async Task ReorderAsync(List<int> orderedIds)
+    /// <summary>Persists a drag &amp; drop ordering WITHIN one category: DisplayOrder =
+    /// index of the id in the posted list (one transaction). Ids not belonging to
+    /// <paramref name="categoryId"/> are rejected — the order is category-scoped (§5.16).</summary>
+    public async Task<bool> ReorderAsync(int categoryId, List<int> orderedIds)
     {
-        var products = await _db.Products.Where(p => orderedIds.Contains(p.Id)).ToListAsync();
+        var products = await _db.Products
+            .Where(p => p.CategoryId == categoryId && orderedIds.Contains(p.Id))
+            .ToListAsync();
+
+        if (products.Count != orderedIds.Distinct().Count()) return false;   // stale/foreign ids
+
         var now = _clock.Now;
         for (var i = 0; i < orderedIds.Count; i++)
         {
-            var product = products.FirstOrDefault(p => p.Id == orderedIds[i]);
-            if (product is null) continue;
+            var product = products.First(p => p.Id == orderedIds[i]);
             product.DisplayOrder = i + 1;
             product.UpdatedAt = now;
         }
         await _db.SaveChangesAsync();
+        return true;
     }
 
     public async Task<bool?> ToggleStarAsync(int id)
@@ -139,7 +148,7 @@ public class ProductService : IProductService
     {
         return await _db.Categories
             .AsNoTracking()
-            .OrderBy(c => c.Name)
+            .OrderBy(c => c.DisplayOrder).ThenBy(c => c.Name)
             .Select(c => new CategoryOptionViewModel { Id = c.Id, Name = c.Name })
             .ToListAsync();
     }
@@ -147,7 +156,9 @@ public class ProductService : IProductService
     public async Task CreateAsync(ProductFormViewModel model)
     {
         var now = _clock.Now;
-        var maxOrder = await _db.Products.IgnoreQueryFilters().MaxAsync(p => (int?)p.DisplayOrder) ?? 0;
+        var maxOrder = await _db.Products.IgnoreQueryFilters()
+    .Where(p => p.CategoryId == model.CategoryId)
+    .MaxAsync(p => (int?)p.DisplayOrder) ?? 0;
         var product = new Product
         {
             Name = model.Name.Trim(),
@@ -182,7 +193,16 @@ public class ProductService : IProductService
 
         product.Name = model.Name.Trim();
         product.Price = model.Price;
-        product.CategoryId = model.CategoryId;
+        if (product.CategoryId != model.CategoryId)
+        {
+            // DisplayOrder is per-category, so a category change must re-seat the product
+            // at the end of its NEW category — the old number would collide there.
+            var maxOrder = await _db.Products.IgnoreQueryFilters()
+                .Where(p => p.CategoryId == model.CategoryId)
+                .MaxAsync(p => (int?)p.DisplayOrder) ?? 0;
+            product.CategoryId = model.CategoryId;
+            product.DisplayOrder = maxOrder + 1;
+        }
         product.TrackStock = model.TrackStock;
         product.Color = model.Color;
         product.UpdatedAt = _clock.Now;
