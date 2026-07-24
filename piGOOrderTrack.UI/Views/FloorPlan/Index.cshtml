@@ -118,6 +118,14 @@
     pointer-events: none;
     z-index: 2;
 }
+.align-guide {
+    position: absolute;
+    background: #0d6efd;
+    pointer-events: none;
+    z-index: 20;
+}
+.align-guide.v { width: 1px; top: 0; bottom: 0; }
+.align-guide.h { height: 1px; left: 0; right: 0; }
 </style>
 
 @section Scripts {
@@ -134,6 +142,70 @@ const GRID = 1;
 
 function snap(v) {
     return Math.round(v / GRID) * GRID;
+}
+
+// ─── Snap-to-object: align the dragged table to OTHER tables in the SAME region ──
+// X and Y axes are evaluated INDEPENDENTLY. Per axis, the dragged table's three
+// reference lines (left/right/center — top/bottom/center on Y) are compared with
+// every candidate's lines: edge↔same edge, edge↔opposite edge (adjacent layouts)
+// and center↔center. Within the threshold the CLOSEST candidate wins; with no
+// candidate in range the plain 1px grid snap applies (candidates sit on integer
+// coordinates already, so rounding after an object snap is a no-op).
+const ALIGN_THRESHOLD = 5;   // logical px
+
+// Best alignment on one axis. rawPos = proposed logical position, size = the
+// dragged box's extent on the axis; others = [{pos, size}] of same-region tables.
+// Returns { pos, guide } — guide is the matched line's coordinate, or null.
+function axisAlign(rawPos, size, others) {
+    let best = null;   // { pos, guide, dist }
+    others.forEach(o => {
+        const lines = [o.pos, o.pos + o.size, o.pos + o.size / 2];
+        // dragged line offsets: left(0), right(size), center(size/2)
+        [0, size, size / 2].forEach(off => {
+            lines.forEach(line => {
+                // center↔edge pairings are excluded: only edge↔edge and center↔center
+                const isCenterOff = off === size / 2 && size !== 0;
+                const isCenterLine = line === o.pos + o.size / 2 && o.size !== 0;
+                if (isCenterOff !== isCenterLine) return;
+                const cand = line - off;
+                const dist = Math.abs(cand - rawPos);
+                if (dist <= ALIGN_THRESHOLD && (!best || dist < best.dist)) {
+                    best = { pos: cand, guide: line, dist };
+                }
+            });
+        });
+    });
+    return best ? { pos: best.pos, guide: best.guide } : { pos: rawPos, guide: null };
+}
+
+// Same-region, non-deleted candidates (soft-deleted tables never reach the plan
+// data), excluding the dragged table itself.
+function alignCandidates(t) {
+    return tables.filter(o => o.regionId === t.regionId && o.id !== t.id);
+}
+
+// Thin guide lines while an alignment is active: vertical line for an X match,
+// horizontal line for a Y match; cleared on every move and on drag end.
+function showAlignGuides(regionId, guideX, guideY) {
+    clearAlignGuides();
+    const cont = document.getElementById(`region-cont-${regionId}`);
+    if (!cont) return;
+    if (guideX !== null) {
+        const v = document.createElement('div');
+        v.className = 'align-guide v';
+        v.style.left = guideX + 'px';
+        cont.appendChild(v);
+    }
+    if (guideY !== null) {
+        const h = document.createElement('div');
+        h.className = 'align-guide h';
+        h.style.top = guideY + 'px';
+        cont.appendChild(h);
+    }
+}
+
+function clearAlignGuides() {
+    document.querySelectorAll('.align-guide').forEach(g => g.remove());
 }
 
 // Current render scale of a region container (screen px per logical px).
@@ -368,13 +440,25 @@ function attachInteract(el) {
                     const rawX = event.target.offsetLeft + event.dx / s;
                     const rawY = event.target.offsetTop + event.dy / s;
 
-                    t.posX = Math.round(Math.max(0, Math.min(maxX, snap(rawX))));
-                    t.posY = Math.round(Math.max(0, Math.min(maxY, snap(rawY))));
+                    // Snap-to-object first (per-axis, independent); grid snap is the
+                    // fallback — snap() below is a no-op on an aligned (integer) value.
+                    const others = alignCandidates(t);
+                    const ax = axisAlign(rawX, t.width, others.map(o => ({ pos: o.posX, size: o.width })));
+                    const ay = axisAlign(rawY, t.height, others.map(o => ({ pos: o.posY, size: o.height })));
+
+                    t.posX = Math.round(Math.max(0, Math.min(maxX, snap(ax.pos))));
+                    t.posY = Math.round(Math.max(0, Math.min(maxY, snap(ay.pos))));
+                    // Guides only when the aligned position survived clamping/rounding
+                    // (center alignment can produce .5 with odd sizes → <1px tolerance).
+                    showAlignGuides(t.regionId,
+                        ax.guide !== null && Math.abs(t.posX - ax.pos) < 1 ? ax.guide : null,
+                        ay.guide !== null && Math.abs(t.posY - ay.pos) < 1 ? ay.guide : null);
 
                     event.target.style.left = t.posX + 'px';
                     event.target.style.top = t.posY + 'px';
                     updateSeatDots(event.target, t);
-                }
+                },
+                end() { clearAlignGuides(); }
             }
         })
         .resizable({
@@ -387,13 +471,28 @@ function attachInteract(el) {
                     const s = regionScale(t.regionId);
                     const dw = (event.dx ?? 0) / s;
                     const dh = (event.dy ?? 0) / s;
+                    let width = snap(event.target.offsetWidth + dw);
+                    let height = snap(event.target.offsetHeight + dh);
+
+                    // Optional resize alignment: snap the moving RIGHT/BOTTOM edge to
+                    // neighbours' edges/centers (same threshold as drag).
+                    const others = alignCandidates(t);
+                    const ax = axisAlign(t.posX + width, 0, others.map(o => ({ pos: o.posX, size: o.width })));
+                    const ay = axisAlign(t.posY + height, 0, others.map(o => ({ pos: o.posY, size: o.height })));
+                    if (ax.guide !== null && ax.pos - t.posX >= 130) width = ax.pos - t.posX;
+                    if (ay.guide !== null && ay.pos - t.posY >= 90) height = ay.pos - t.posY;
+
                     // Minimum table size: 130×90 (also enforced by restrictSize below)
-                    t.width = Math.round(Math.max(130, snap(event.target.offsetWidth + dw)));
-                    t.height = Math.round(Math.max(90, snap(event.target.offsetHeight + dh)));
+                    t.width = Math.round(Math.max(130, width));
+                    t.height = Math.round(Math.max(90, height));
+                    showAlignGuides(t.regionId,
+                        ax.guide !== null && t.posX + t.width === ax.pos ? ax.guide : null,
+                        ay.guide !== null && t.posY + t.height === ay.pos ? ay.guide : null);
                     event.target.style.width = t.width + 'px';
                     event.target.style.height = t.height + 'px';
                     updateSeatDots(event.target, t);
-                }
+                },
+                end() { clearAlignGuides(); }
             },
             modifiers: [interact.modifiers.restrictSize({ min: { width: 130, height: 90 } })]
         });

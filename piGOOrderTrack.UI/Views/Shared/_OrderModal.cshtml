@@ -14,8 +14,8 @@
             </div>
             <div class="modal-body">
                 <div class="row g-3">
-                    <!-- LEFT: product picker (category cards + product cards, SAME size) -->
-                    <div class="col-lg-6">
+                    <!-- LEFT (~65%): product picker (category cards + product cards, SAME size) -->
+                    <div class="col-12 om-col-picker">
                         <div class="d-flex align-items-center gap-2 mb-2" id="omNameRow">
                             <input id="omOrderName" class="form-control form-control-sm" placeholder="Sipariş adı (opsiyonel)" style="max-width:260px;" />
                             <button id="omSaveNameBtn" class="btn btn-sm btn-outline-secondary" style="display:none;">Adı Kaydet</button>
@@ -28,8 +28,8 @@
                         </div>
                     </div>
 
-                    <!-- RIGHT: order items on TOP, payment at the BOTTOM -->
-                    <div class="col-lg-6">
+                    <!-- RIGHT (~35%): order items on TOP, payment at the BOTTOM -->
+                    <div class="col-12 om-col-side">
                         <!-- b) ORDER ITEMS (interactive): one row per item, aligned columns.
                              Persistent selected/remaining counter (remaining = Quantity - PaidQuantity,
                              server data). Clicking adds ONE unit; past the remaining count resets to 0.
@@ -106,6 +106,17 @@
 </div>
 
 <style>
+/* Wide order modal: ~90% of the viewport on lg+ (falls back to Bootstrap's
+   responsive full-width behaviour on phones/tablets). */
+@@media (min-width: 992px) {
+    #orderModal .modal-dialog { max-width: 90vw; }
+    /* Horizontal split: picker ~65%, order items + payment ~35%; below lg the
+       two blocks stack (col-12). Card sizes stay fixed — the wider picker just
+       fits more cards per row. */
+    #orderModal .om-col-picker { flex: 0 0 65%; max-width: 65%; }
+    #orderModal .om-col-side  { flex: 0 0 35%; max-width: 35%; }
+}
+
 /* Category cards and product cards share the SAME box size (§ order-modal layout). */
 .product-card, .cat-card {
     border: 1px solid #dee2e6;

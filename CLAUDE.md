@@ -291,7 +291,7 @@ Each product has a `TrackStock` flag, toggled by a **separate button/toggle** on
 - Stock is independent of payments and of order closing; it changes at item add (decrement) and item cancel (restore) time only, consistent with the order-time basis in §6.
 
 ### 5.13 Draft-based order entry (no order until Save)
-Order entry happens in a **Bootstrap 5 modal** on the live floor plan (§14), not on a separate page. The modal has three parts:
+Order entry happens in a **Bootstrap 5 modal** on the live floor plan (§14), not on a separate page. The modal is **wide**: ~90% of the viewport on lg+ screens (custom `max-width: 90vw` on the dialog), full-width/responsive on phones. On lg+ the body splits horizontally **~65% picker (LEFT) / ~35% order items + payment (RIGHT)** via custom flex-basis columns; below the lg breakpoint the two blocks stack vertically. Product/category card sizes are fixed — the wider picker simply fits more cards per row. The modal has three parts:
 
 1. **Product picker (LEFT column)** — products as cards, **categories as CARDS of the SAME SIZE as the product cards** (readable font, ellipsis + `title` tooltip on overflow, painted with `Category.Color` + auto-contrast text, §5.17); the **default group is "★ Favoriler"** (starred products, §5.11). Groups and cards follow `DisplayOrder` (§5.16). Tapping a card adds to the draft (with quantity).
 2. **Order items (interactive, TOP-RIGHT — the ONLY item table)** — one row per item with a persistent **`selected/remaining` counter** (remaining = `Quantity − PaidQuantity`, SERVER data — survives refreshes, reopen, other devices). Each tap adds ONE unit to the selection and prefills the payment amount; one tap past the REMAINING count resets that row's selection to 0 (no decrement button). Taking a payment with a selection consumes it (3/12 → Ödeme Al → 0/9, §5.3 mode a). **A row whose remaining hits 0 is struck through; deleting the covering payment refunds the units and lifts the strike. When the order is Closed every row is struck.** The SELECTION side only lives in JS state mirrored to `sessionStorage` (`orderSelection:{orderId}`, re-applied after each render; cleared on close/correction-save); the REMAINING side always comes from the server. **Per-item cancel (§5.6, reason required) lives here; items with paid units cannot be cancelled.** Cancelled items are REMOVED from this table.
@@ -573,3 +573,13 @@ Because the editor is scaled, interact.js pointer deltas must be converted from 
 3. Assign directly to `style.left/top` (single positioning model — never mix in `transform: translate` for positioning, never accumulate deltas in `dataset`).
 
 Resize uses the same scale-compensated incremental deltas. This supersedes the earlier "no scale in edit mode" rule: edit mode is scaled AND drift-free.
+
+### 14.8 Snap-to-object (align tables to each other while dragging)
+The 1px grid alone cannot produce pixel-perfect rows/columns of tables (every position is valid), so the editor also aligns the dragged table to the **other tables of the SAME region** (soft-deleted tables and the dragged table itself excluded):
+
+- **X axis** (for vertical stacking): dragged left↔candidate left, right↔right, left↔right and right↔left (adjacent placement), and center-X↔center-X.
+- **Y axis** (for side-by-side rows): top↔top, bottom↔bottom, top↔bottom, bottom↔top, and center-Y↔center-Y. Center lines pair only with center lines, edges only with edges.
+- **Threshold: 5px** in LOGICAL coordinates; among multiple candidates within the threshold the **closest** wins. X and Y are evaluated **independently** — one drag can align to one table on X and another on Y.
+- Object alignment runs FIRST; with no candidate in range the plain 1px grid snap applies. Region-bounds clamping and the single left/top positioning model (§14.7) are unchanged.
+- **Visual hint:** an active alignment draws a thin guide line in the region container (vertical line for an X match, horizontal for a Y match), removed when the drag/resize ends.
+- **Resize** applies the same alignment to the moving right/bottom edge (edge↔edge only, min-size 130×90 respected).
